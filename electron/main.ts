@@ -36,11 +36,6 @@ function createWindow() {
     },
   })
 
-  // Open DevTools automatically in dev mode (frameless window blocks F12 / right-click)
-  if (VITE_DEV_SERVER_URL) {
-    win.webContents.openDevTools()
-  }
-
   // Test active push message to Renderer-process.
   win.webContents.on('did-finish-load', () => {
     win?.webContents.send('main-process-message', (new Date).toLocaleString())

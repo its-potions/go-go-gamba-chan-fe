@@ -19,9 +19,6 @@ function createWindow() {
       preload: path.join(__dirname$1, "preload.mjs")
     }
   });
-  if (VITE_DEV_SERVER_URL) {
-    win.webContents.openDevTools();
-  }
   win.webContents.on("did-finish-load", () => {
     win == null ? void 0 : win.webContents.send("main-process-message", (/* @__PURE__ */ new Date()).toLocaleString());
   });

@@ -34,10 +34,9 @@ const PAD = 12
 const CORNER_RADIUS = 14
 const CARD_GAP = 8
 const CARD_H = 400 * CARD_SCALE // 68px at 0.17
-const DEALER_LABEL_Y = 34     // dealer label from canvas top
-const DEALER_CARDS_Y = 56     // cards below dealer label
-const SCORE_PAD = 18          // padding from right felt edge for scores
-const BOTTOM_MARGIN = 14      // fixed gap from player cards to felt bottom
+const LABEL_H = 18              // approximate label text height
+const LABEL_CARD_GAP = 4        // gap between a label and its card row
+const SCORE_PAD = 18            // padding from right felt edge for scores
 
 export class BlackjackTable {
   private container: Container
@@ -100,10 +99,20 @@ export class BlackjackTable {
   }
 
   setTableSize(w: number, h: number): void {
+    // ── Flexbox-like vertical layout ──
+    // Vertical zones: PAD → gap → Dealer label → 4px → Dealer cards → gap → Player cards → 4px → Player label → gap → PAD
+    // The three gaps (above dealer, between hands, below player) are equal,
+    // so the layout adapts proportionally to any window height.
+    const totalFixed = PAD * 2 + LABEL_H * 2 + CARD_H * 2 + LABEL_CARD_GAP * 2
+    const flexGap = Math.max(4, (h - totalFixed) / 3)
+
+    const dealerLabelY = PAD + flexGap
+    const dealerCardsY = dealerLabelY + LABEL_H + LABEL_CARD_GAP
+    const playerCardsY = dealerCardsY + CARD_H + flexGap
+    const playerLabelY = playerCardsY + CARD_H + LABEL_CARD_GAP
+
     const feltRight = w - PAD
     const scoreX = feltRight - SCORE_PAD
-    const playerCardsY = h - PAD - BOTTOM_MARGIN - CARD_H
-    const playerLabelY = playerCardsY - 22
 
     // Felt
     this.felt.clear()
@@ -112,11 +121,11 @@ export class BlackjackTable {
     this.felt.stroke({ width: 2, color: FELT_BORDER })
 
     // Labels — centered
-    this.dealerLabel.position.set(w / 2, DEALER_LABEL_Y)
+    this.dealerLabel.position.set(w / 2, dealerLabelY)
     this.playerLabel.position.set(w / 2, playerLabelY)
 
     // Card rows — centered
-    this.dealerCardSlots.position.set(w / 2, DEALER_CARDS_Y)
+    this.dealerCardSlots.position.set(w / 2, dealerCardsY)
     this.dealerCards.position.set(0, 0)
     this.positionCardRow(this.dealerCards)
 
@@ -125,7 +134,7 @@ export class BlackjackTable {
     this.positionCardRow(this.playerCards)
 
     // Scores — right edge with padding
-    this.dealerValueText.position.set(scoreX, DEALER_CARDS_Y + CARD_H + 4)
+    this.dealerValueText.position.set(scoreX, dealerCardsY + CARD_H + 4)
     this.playerValueText.position.set(scoreX, playerCardsY + CARD_H + 4)
 
     // Result — center
