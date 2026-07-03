@@ -4,7 +4,7 @@ import type { Card, Suit } from '../../rules/types'
 // Actual card PNG dimensions are 290×400
 export const CARD_WIDTH = 290
 export const CARD_HEIGHT = 400
-export const CARD_SCALE = 0.17
+export const CARD_SCALE = 0.20
 
 const SUIT_PREFIX: Record<Suit, string> = {
   clubs: 'C',
@@ -22,6 +22,34 @@ const localCache = new Map<string, Texture>()
 let backTexture: Texture | null = null
 let loaded = false
 
+// Pre-load all asset URLs using Vite's import.meta.glob
+// This creates a map of filename -> URL at build time
+const assetMap = new Map<string, string>()
+
+// Use eager glob to get all PNG files and their URLs
+const modules = import.meta.glob('../../assets/playing_cards/cards/*.png', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>
+
+// Populate the asset map
+for (const [path, url] of Object.entries(modules)) {
+  const filename = path.split('/').pop()!
+  assetMap.set(filename, url)
+  console.log(`[CardSprite] Mapped: ${filename} -> ${url}`)
+}
+
+function getAssetUrl(filename: string): string {
+  const url = assetMap.get(filename)
+  if (!url) {
+    console.error(`[CardSprite] No asset URL found for: ${filename}`)
+    // Fallback - try to construct URL manually
+    return new URL(`../../assets/playing_cards/cards/${filename}`, import.meta.url).href
+  }
+  return url
+}
+
 export async function loadCardAssets(): Promise<void> {
   if (loaded) return
   loaded = true
@@ -30,7 +58,7 @@ export async function loadCardAssets(): Promise<void> {
   const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']
 
   // Helper: load a single image → Texture
-  const loadOne = (url: string, key: string): Promise<boolean> =>
+  const loadOne = (filename: string, key: string): Promise<boolean> =>
     new Promise((resolve) => {
       const img = new Image()
       img.onload = () => {
@@ -43,19 +71,19 @@ export async function loadCardAssets(): Promise<void> {
           }
           resolve(true)
         } catch (e) {
-          console.warn(`[CardSprite] Texture creation failed: ${url}`, e)
+          console.warn(`[CardSprite] Texture creation failed: ${filename}`, e)
           resolve(false)
         }
       }
       img.onerror = () => {
-        console.warn(`[CardSprite] Image load failed: ${url}`)
+        console.warn(`[CardSprite] Image load failed: ${filename}`)
         resolve(false)
       }
-      img.src = url
+      img.src = getAssetUrl(filename)
     })
 
   // Load back first
-  await loadOne('/cards/Back_Blue.png', 'back')
+  await loadOne('Back_Blue.png', 'back')
 
   // Load all 52 cards
   let okCount = 0
@@ -63,8 +91,8 @@ export async function loadCardAssets(): Promise<void> {
   for (const suit of suits) {
     for (const rank of ranks) {
       const card: Card = { suit, rank: rank as Card['rank'], numericValue: 0 }
-      const key = cardFilename(card)
-      promises.push(loadOne(`/cards/${key}`, key).then(r => { if (r) okCount++ }))
+      const filename = cardFilename(card)
+      promises.push(loadOne(filename, filename).then(r => { if (r) okCount++ }))
     }
   }
   await Promise.all(promises)

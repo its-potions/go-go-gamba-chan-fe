@@ -34,6 +34,7 @@ const PAD = 12
 const CORNER_RADIUS = 14
 const CARD_GAP = 8
 const CARD_H = 400 * CARD_SCALE // 68px at 0.17
+const CARD_TOP_OFFSET = CARD_H / 2  // cards have center anchor, so visual top is half height above position
 const LABEL_H = 18              // approximate label text height
 const LABEL_CARD_GAP = 4        // gap between a label and its card row
 const SCORE_PAD = 18            // padding from right felt edge for scores
@@ -99,17 +100,22 @@ export class BlackjackTable {
   }
 
   setTableSize(w: number, h: number): void {
-    // ── Flexbox-like vertical layout ──
-    // Vertical zones: PAD → gap → Dealer label → 4px → Dealer cards → gap → Player cards → 4px → Player label → gap → PAD
-    // The three gaps (above dealer, between hands, below player) are equal,
-    // so the layout adapts proportionally to any window height.
-    const totalFixed = PAD * 2 + LABEL_H * 2 + CARD_H * 2 + LABEL_CARD_GAP * 2
-    const flexGap = Math.max(4, (h - totalFixed) / 3)
+    // ── Simple vertical layout ──
+    // Order from top to bottom:
+    // "Dealer" label → Dealer cards → "You" label → Your cards
+    // Use fixed gaps for predictable spacing
+    // NOTE: Gaps are adjusted to keep card visual centers at fixed positions
+    // Dealer center at y=88, Player center at y=206 (from scale 0.17)
+    // When CARD_SCALE changes, recalculate these gaps to keep centers fixed
 
-    const dealerLabelY = PAD + flexGap
-    const dealerCardsY = dealerLabelY + LABEL_H + LABEL_CARD_GAP
-    const playerCardsY = dealerCardsY + CARD_H + flexGap
-    const playerLabelY = playerCardsY + CARD_H + LABEL_CARD_GAP
+    const labelToCardsGap = 6   // Space between label and cards (adjusted for scale 0.20)
+    const betweenHandsGap = 14  // Space between dealer cards and "You" label (adjusted for scale 0.20)
+
+    // Start positioning from top with padding
+    const dealerLabelY = PAD * 2
+    const dealerCardsY = dealerLabelY + LABEL_H + labelToCardsGap
+    const playerLabelY = dealerCardsY + CARD_H + betweenHandsGap
+    const playerCardsY = playerLabelY + LABEL_H + labelToCardsGap
 
     const feltRight = w - PAD
     const scoreX = feltRight - SCORE_PAD
@@ -125,15 +131,16 @@ export class BlackjackTable {
     this.playerLabel.position.set(w / 2, playerLabelY)
 
     // Card rows — centered
-    this.dealerCardSlots.position.set(w / 2, dealerCardsY)
+    // Cards have center anchor (0.5), so offset by half height to align visual top
+    this.dealerCardSlots.position.set(w / 2, dealerCardsY + CARD_TOP_OFFSET)
     this.dealerCards.position.set(0, 0)
     this.positionCardRow(this.dealerCards)
 
-    this.playerCardSlots.position.set(w / 2, playerCardsY)
+    this.playerCardSlots.position.set(w / 2, playerCardsY + CARD_TOP_OFFSET)
     this.playerCards.position.set(0, 0)
     this.positionCardRow(this.playerCards)
 
-    // Scores — right edge with padding
+    // Scores — right edge with padding (position below visual bottom of cards)
     this.dealerValueText.position.set(scoreX, dealerCardsY + CARD_H + 4)
     this.playerValueText.position.set(scoreX, playerCardsY + CARD_H + 4)
 

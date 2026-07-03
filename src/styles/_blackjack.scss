@@ -1,5 +1,12 @@
 // ── Blackjack-specific styles ──
 
+// Main container for the blackjack screen
+.blackjack-container {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
 // Loading overlay inside the canvas area.
 // Uses position:absolute to layer on top of the PixiJS canvas.
 // Internal layout is flexbox so the text stays centered.
@@ -11,4 +18,118 @@
   justify-content: center;
   opacity: 0.5;
   font-size: 0.85rem;
+}
+
+// Back button — positioned on the felt table area (mirrors .blackjack-coins)
+.blackjack-back-btn {
+  position: absolute;
+  bottom: 9%;
+  left: 5%;
+  z-index: 10;
+}
+
+// Money/coins display — positioned on the felt table area
+.blackjack-coins {
+  position: absolute;
+  top: 8%;
+  right: 5%;
+  z-index: 10;
+  padding: 0.5em 1em;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 0.3em;
+  backdrop-filter: blur(2px);
+}
+
+// Left-side controls container
+.blackjack-controls-left {
+  position: absolute;
+  left: 5%;
+  top: 7%;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.4);
+  padding: 0.8em;
+  border-radius: 0.5em;
+  backdrop-filter: blur(2px);
+}
+
+// BET label
+.blackjack-bet-label {
+  font-weight: 700;
+  opacity: 0.8;
+  margin-bottom: 0.3em;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: center;
+  display: block;
+}
+
+// Quick bet buttons grid (2x2)
+.blackjack-bet-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3em;
+  margin-bottom: 0.6em;
+}
+
+// Quick bet buttons (10, 25, 50, 100)
+.blackjack-quick-bet {
+  width: 100%;
+  min-width: 2.8em;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+// Bet adjuster row (+, -, amount)
+.blackjack-bet-adjuster {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  margin-bottom: 0.6em;
+}
+
+// + and - buttons
+.blackjack-bet-adj-btn {
+  width: 1.8em;
+  padding: 0.2em 0;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+// Current bet display ($XX)
+.blackjack-current-bet {
+  font-weight: 700;
+  min-width: 2.5em;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+// Deal button
+.blackjack-deal-btn {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.85rem;
+  text-align: center;
+  margin-top: 0.2em;
+}
+
+// Action buttons (Hit, Stand, Double)
+.blackjack-action-btn {
+  width: 4em;
+  padding: 0.5em 0;
+  font-size: 0.85rem;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+// Bottom-right status/actions area
+.blackjack-bottom-right {
+  position: absolute;
+  bottom: 5%;
+  right: 5%;
+  z-index: 10;
+  display: flex;
+  gap: 0.4em;
+  align-items: center;
 }

@@ -252,57 +252,56 @@ export default function BlackjackScreen() {
   const canDoubleNow = phase === 'playerTurn' && canDouble(playerHandRef.current) && coins >= currentBet
 
   return (
-    <div ref={canvasRef} style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div ref={canvasRef} className="blackjack-container">
       {loading && <div className="loading-overlay">Loading...</div>}
 
       {/* ── Top-right: coins ── */}
-      <div className="game-top-right">
+      <div className="blackjack-coins">
         <span className="game-coin">🪙{coins.toLocaleString()}</span>
       </div>
 
       {/* ── Left vertical controls ── */}
-      {phase === 'idle' && (
-        <div className="controls-left">
-          <div className="flex-col items-center gap-xs">
-            <span className="text-xs" style={{ fontWeight: 700, opacity: 0.8, marginBottom: '2px' }}>BET</span>
+      {(phase === 'idle' || phase === 'result') && (
+        <div className="blackjack-controls-left">
+          <span className="blackjack-bet-label">BET</span>
+          <div className="blackjack-bet-grid">
             {QUICK_BETS.map(a => (
-              <button key={a} className="glass-btn-xs" style={{ width: '48px', opacity: a <= coins ? 0.9 : 0.25 }}
-                disabled={a > coins} onClick={() => setBet(a)}>${a}</button>
+              <button key={a} className="glass-btn-xs blackjack-quick-bet" style={{ opacity: a <= coins ? 0.9 : 0.25 }}
+                disabled={a > coins || phase === 'result'} onClick={() => setBet(a)}>${a}</button>
             ))}
-            <div className="flex-row items-center gap-xs" style={{ marginTop: '2px' }}>
-              <button className="glass-btn-xs" style={{ width: '22px', padding: '2px 0' }}
-                onClick={() => adjustBet(-BET_STEP)} disabled={currentBet <= MIN_BET}>−</button>
-              <span className="text-xs" style={{ fontWeight: 700, minWidth: '30px', textAlign: 'center' }}>${currentBet}</span>
-              <button className="glass-btn-xs" style={{ width: '22px', padding: '2px 0' }}
-                onClick={() => adjustBet(BET_STEP)} disabled={currentBet >= coins}>+</button>
-            </div>
-            <button className="glass-btn-xs" style={{ width: '48px', background: 'rgba(255,255,255,0.12)' }}
-              disabled={!canDeal} onClick={deal}>Deal</button>
           </div>
+          <div className="blackjack-bet-adjuster">
+            <button className="glass-btn-xs blackjack-bet-adj-btn"
+              onClick={() => adjustBet(-BET_STEP)} disabled={currentBet <= MIN_BET || phase === 'result'}>−</button>
+            <span className="blackjack-current-bet">${currentBet}</span>
+            <button className="glass-btn-xs blackjack-bet-adj-btn"
+              onClick={() => adjustBet(BET_STEP)} disabled={currentBet >= coins || phase === 'result'}>+</button>
+          </div>
+          {phase === 'idle' ? (
+            <button className="glass-btn-xs blackjack-deal-btn" disabled={!canDeal} onClick={deal}>Deal</button>
+          ) : (
+            <button className="glass-btn-xs blackjack-deal-btn" onClick={newGame}>New Hand</button>
+          )}
         </div>
       )}
 
       {phase === 'playerTurn' && (
-        <div className="controls-left">
+        <div className="blackjack-controls-left">
           <div className="flex-col items-center gap-xs">
-            <button className="glass-btn" style={{ width: '64px', padding: '6px 0', fontSize: '0.85rem', background: 'rgba(0,0,0,0.5)' }}
-              onClick={hit}>Hit</button>
-            <button className="glass-btn" style={{ width: '64px', padding: '6px 0', fontSize: '0.85rem', background: 'rgba(0,0,0,0.5)' }}
-              onClick={stand}>Stand</button>
-            <button className="glass-btn" style={{ width: '64px', padding: '6px 0', fontSize: '0.85rem', background: 'rgba(0,0,0,0.5)', opacity: canDoubleNow ? 1 : 0.4 }}
+            <button className="glass-btn blackjack-action-btn" onClick={hit}>Hit</button>
+            <button className="glass-btn blackjack-action-btn" onClick={stand}>Stand</button>
+            <button className="glass-btn blackjack-action-btn" style={{ opacity: canDoubleNow ? 1 : 0.4 }}
               disabled={!canDoubleNow} onClick={double}>Double</button>
           </div>
         </div>
       )}
 
       {/* ── Bottom-left: back button ── */}
-      <button className="glass-btn-xs" style={{ position: 'absolute', bottom: '10px', left: '14px', zIndex: 10 }}
-        onClick={goBack}>← Back</button>
+      <button className="glass-btn-xs blackjack-back-btn" onClick={goBack}>← Back</button>
 
-      {/* ── Bottom-right: status / actions ── */}
-      <div style={{ position: 'absolute', bottom: '10px', right: '14px', zIndex: 10, display: 'flex', gap: '4px', alignItems: 'center' }}>
+      {/* ── Bottom-right: status ── */}
+      <div className="blackjack-bottom-right">
         {phase === 'dealerTurn' && <span className="text-sm text-muted">Dealer playing...</span>}
-        {phase === 'result' && <button className="glass-btn-xs" onClick={newGame}>New Hand</button>}
       </div>
     </div>
   )
