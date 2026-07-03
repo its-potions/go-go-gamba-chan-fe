@@ -6,11 +6,13 @@ import type { Card, Deck } from '../../rules/types'
 import { BlackjackTable } from './BlackjackTable'
 import { loadCardAssets } from './CardSprite'
 
-type GamePhase = 'idle' | 'dealing' | 'playerTurn' | 'dealerTurn' | 'result'
+type GamePhase = 'idle' | 'playerTurn' | 'dealerTurn' | 'result'
 
-const BET_AMOUNT = 10
+const BET_STEP = 10
+const MIN_BET = 10
+const QUICK_BETS = [10, 25, 50, 100]
 
-const btnStyle: React.CSSProperties = {
+const btn: React.CSSProperties = {
   padding: '8px 18px',
   border: '1px solid rgba(255,255,255,0.25)',
   borderRadius: '8px',
@@ -19,12 +21,10 @@ const btnStyle: React.CSSProperties = {
   fontSize: '0.85rem',
   fontWeight: 600,
   cursor: 'pointer',
-  transition: 'background 0.15s',
 }
 
 export default function BlackjackScreen() {
   const canvasRef = useRef<HTMLDivElement>(null)
-  const appRef = useRef<Application | null>(null)
   const tableRef = useRef<BlackjackTable | null>(null)
   const deckRef = useRef<Deck>([])
   const playerHandRef = useRef<Card[]>([])
@@ -32,7 +32,7 @@ export default function BlackjackScreen() {
 
   const [phase, setPhase] = useState<GamePhase>('idle')
   const [loading, setLoading] = useState(true)
-  const [currentBet, setCurrentBet] = useState(BET_AMOUNT)
+  const [currentBet, setCurrentBet] = useState(MIN_BET)
 
   const coins = useGameStore(s => s.coins)
   const spendCoins = useGameStore(s => s.spendCoins)
@@ -40,122 +40,131 @@ export default function BlackjackScreen() {
   const recordInput = useGameStore(s => s.recordInput)
   const recordGame = usePlayerStore(s => s.recordGame)
   const setAutoPlaying = useGameStore(s => s.setAutoPlaying)
+  // unused but kept for future nav
 
   // ── Init PixiJS ──
   useEffect(() => {
+    let alive = true
     let app: Application | null = null
     let table: BlackjackTable | null = null
+    let resizeFn: (() => void) | null = null
 
     ;(async () => {
-      await loadCardAssets()
+      try {
+        await loadCardAssets()
+        if (!alive) return
 
-      app = new Application()
-      await app.init({
-        resizeTo: canvasRef.current!,
-        background: 0x0d1b0e,
-        antialias: true,
-        autoDensity: true,
-      })
+        const container = canvasRef.current
+        if (!container) { console.warn('canvas ref missing'); setLoading(false); return }
 
-      canvasRef.current!.appendChild(app.canvas)
-      appRef.current = app
+        app = new Application()
+        await app.init({
+          resizeTo: container,
+          background: 0x0d1b0e,
+          antialias: true,
+          autoDensity: true,
+        })
+        if (!alive) { app.destroy({ removeView: true }); return }
 
-      table = new BlackjackTable(app.stage)
-      tableRef.current = table
-      table.setTableSize(app.screen.width, app.screen.height)
+        container.appendChild(app.canvas)
 
-      // Resize handler
-      const resize = () => {
-        if (app && table) {
-          table.setTableSize(app.screen.width, app.screen.height)
+        table = new BlackjackTable(app.stage)
+        tableRef.current = table
+        table.setTableSize(app.screen.width, app.screen.height)
+
+        resizeFn = () => {
+          if (app && table) table.setTableSize(app.screen.width, app.screen.height)
         }
-      }
-      window.addEventListener('resize', resize)
+        window.addEventListener('resize', resizeFn)
 
-      setLoading(false)
-
-      return () => {
-        window.removeEventListener('resize', resize)
-        table?.destroy()
-        app?.destroy({ removeView: true })
+        if (alive) setLoading(false)
+      } catch (err) {
+        console.error('[Blackjack] init error:', err)
+        if (alive) setLoading(false)
       }
     })()
 
     return () => {
+      alive = false
+      if (resizeFn) window.removeEventListener('resize', resizeFn)
+      table?.destroy()
       app?.destroy({ removeView: true })
     }
   }, [])
 
-  // ── Game Actions ──
+  // ── Bet controls ──
+  const adjustBet = useCallback((delta: number) => {
+    setCurrentBet(b => Math.max(MIN_BET, Math.min(b + delta, coins)))
+  }, [coins])
+
+  const setBet = useCallback((amount: number) => {
+    setCurrentBet(Math.min(amount, coins))
+  }, [coins])
+
+  // ── Deal ──
   const deal = useCallback(() => {
-    if (coins < currentBet) return
+    if (coins < currentBet || phase !== 'idle') return
     recordInput()
     setAutoPlaying(false)
 
     const table = tableRef.current
     if (!table) return
 
-    // Deduct bet
     spendCoins(currentBet)
 
-    // Create shoe
     const shoe = createShoe(1)
     deckRef.current = shoe
 
-    // Deal
-    const pCards: Card[] = [shoe.pop()!, shoe.pop()!]
-    const dCards: Card[] = [shoe.pop()!, shoe.pop()!]
+    const pCards = [shoe.pop()!, shoe.pop()!]
+    const dCards = [shoe.pop()!, shoe.pop()!]
     playerHandRef.current = pCards
     dealerHandRef.current = dCards
 
-    // Render
     table.clear()
     table.renderPlayerCards(pCards)
     table.renderDealerCards(dCards, false)
     table.updateBet(currentBet)
 
     const pv = handValue(pCards)
-    table.updateScore(`Value: ${pv.best}`)
+    table.updateScore(`${pv.best}`)
 
-    // Check for natural blackjack
-    if (isBlackjack(pCards)) {
-      // Dealer blackjack check
-      if (isBlackjack(dCards)) {
-        // Push
-        const result = determineWinner(pCards, dCards)
-        const bet = currentBet
-        const winnings = payout(result, bet, true)
-        addCoins(winnings)
-        table.showResult('Push! Both have Blackjack')
-        recordGame({ win: false, tie: true, bet, payout: winnings })
-        setPhase('result')
-      } else {
-        // Player blackjack (3:2 payout)
-        const bet = currentBet
-        const winnings = payout('player', bet, true)
-        addCoins(winnings)
-        table.showResult('Blackjack!')
-        recordGame({ win: true, tie: false, bet, payout: winnings })
-        setPhase('result')
-      }
+    // Check naturals
+    const pBJ = isBlackjack(pCards)
+    const dBJ = isBlackjack(dCards)
+
+    if (pBJ && dBJ) {
+      const w = payout('push', currentBet, true)
+      addCoins(w)
+      table.showResult('Push — both Blackjack!')
+      recordGame({ win: false, tie: true, bet: currentBet, payout: w })
+      setPhase('result')
+    } else if (pBJ) {
+      const w = payout('player', currentBet, true)
+      addCoins(w)
+      table.showResult('Blackjack!')
+      recordGame({ win: true, tie: false, bet: currentBet, payout: w })
+      setPhase('result')
     } else {
       setPhase('playerTurn')
     }
-  }, [coins, currentBet, spendCoins, addCoins, recordInput, setAutoPlaying, recordGame])
+  }, [coins, currentBet, phase, spendCoins, addCoins, recordInput, setAutoPlaying, recordGame])
 
+  // ── Hit ──
   const hit = useCallback(() => {
+    if (phase !== 'playerTurn') return
     recordInput()
+
     const table = tableRef.current
     const shoe = deckRef.current
-    if (!table || phase !== 'playerTurn') return
+    if (!table) return
 
     const card = shoe.pop()
     if (!card) return
     playerHandRef.current.push(card)
-    table.renderPlayerCards(playerHandRef.current)
 
+    table.renderPlayerCards(playerHandRef.current)
     const pv = handValue(playerHandRef.current)
-    table.updateScore(`Value: ${pv.best}`)
+    table.updateScore(`${pv.best}`)
 
     if (isBust(playerHandRef.current)) {
       table.showResult('Bust!')
@@ -164,49 +173,50 @@ export default function BlackjackScreen() {
     }
   }, [phase, currentBet, recordInput, recordGame])
 
+  // ── Stand ──
   const stand = useCallback(() => {
+    if (phase !== 'playerTurn') return
     recordInput()
+
     const table = tableRef.current
     const shoe = deckRef.current
-    if (!table || phase !== 'playerTurn') return
+    if (!table) return
 
     setPhase('dealerTurn')
 
-    // Flip dealer's hole card
+    // Flip hole card & dealer play
     table.renderDealerCards(dealerHandRef.current, true)
-
-    // Dealer plays
     const dHand = dealerPlay(dealerHandRef.current, shoe)
     dealerHandRef.current = dHand
     table.renderDealerCards(dHand, true)
 
-    // Determine winner
     const result = determineWinner(playerHandRef.current, dHand)
-    const bet = currentBet
-    const winnings = payout(result, bet, false)
-    addCoins(winnings)
+    const w = payout(result, currentBet, false)
+    addCoins(w)
 
-    // Show result
     const pv = handValue(playerHandRef.current)
     const dv = handValue(dHand)
-    table.updateScore(`You: ${pv.best}  |  Dealer: ${dv.best}`)
+    table.updateScore(`${pv.best} vs ${dv.best}`)
 
     const msg = result === 'player' ? 'You Win!' : result === 'dealer' ? 'Dealer Wins' : 'Push!'
     table.showResult(msg)
-    recordGame({ win: result === 'player', tie: result === 'push', bet, payout: winnings })
+    recordGame({ win: result === 'player', tie: result === 'push', bet: currentBet, payout: w })
     setPhase('result')
   }, [phase, currentBet, addCoins, recordInput, recordGame])
 
+  // ── Double ──
   const double = useCallback(() => {
+    if (phase !== 'playerTurn' || !canDouble(playerHandRef.current) || coins < currentBet) return
     recordInput()
+
     const table = tableRef.current
     const shoe = deckRef.current
-    if (!table || phase !== 'playerTurn' || !canDouble(playerHandRef.current)) return
+    if (!table) return
 
-    // Double the bet
     const doubledBet = currentBet * 2
-    if (coins < currentBet) return // can't afford double
-    spendCoins(currentBet) // second deduction (first was in deal)
+
+    // Deduct the additional bet amount
+    spendCoins(currentBet)
     setCurrentBet(doubledBet)
     table.updateBet(doubledBet)
 
@@ -217,100 +227,100 @@ export default function BlackjackScreen() {
     table.renderPlayerCards(playerHandRef.current)
 
     const pv = handValue(playerHandRef.current)
-    table.updateScore(`Value: ${pv.best}`)
+    table.updateScore(`${pv.best}`)
 
-    // Dealer's turn
+    // Dealer turn
     setPhase('dealerTurn')
     table.renderDealerCards(dealerHandRef.current, true)
     const dHand = dealerPlay(dealerHandRef.current, shoe)
     dealerHandRef.current = dHand
     table.renderDealerCards(dHand, true)
 
-    // Result
     const result = determineWinner(playerHandRef.current, dHand)
-    const winnings = payout(result, doubledBet, false)
-    addCoins(winnings)
+    const w = payout(result, doubledBet, false)
+    addCoins(w)
 
     const dv = handValue(dHand)
-    table.updateScore(`You: ${pv.best}  |  Dealer: ${dv.best}`)
+    table.updateScore(`${pv.best} vs ${dv.best}`)
     const msg = result === 'player' ? 'You Win!' : result === 'dealer' ? 'Dealer Wins' : 'Push!'
     table.showResult(msg)
-    recordGame({ win: result === 'player', tie: result === 'push', bet: doubledBet, payout: winnings })
+    recordGame({ win: result === 'player', tie: result === 'push', bet: doubledBet, payout: w })
     setPhase('result')
   }, [phase, currentBet, coins, spendCoins, addCoins, recordInput, recordGame])
 
+  // ── New hand ──
   const newGame = useCallback(() => {
     recordInput()
-    setCurrentBet(BET_AMOUNT)
+    setCurrentBet(MIN_BET)
     setPhase('idle')
     tableRef.current?.clear()
     tableRef.current?.updateBet(0)
-    tableRef.current?.hideResult()
   }, [recordInput])
 
-  const canDoubleNow = phase === 'playerTurn' && canDouble(playerHandRef.current) && coins >= currentBet
-
-  // Determine if dealing is possible
   const canDeal = phase === 'idle' && coins >= currentBet
-
-  if (loading) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.5 }}>
-        Loading...
-      </div>
-    )
-  }
+  const canDoubleNow = phase === 'playerTurn' && canDouble(playerHandRef.current) && coins >= currentBet
 
   return (
     <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* PixiJS canvas */}
-      <div ref={canvasRef} style={{ flex: 1, minHeight: 0 }} />
+      {/* PixiJS canvas — always rendered so the ref is available when useEffect runs */}
+      <div ref={canvasRef} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+        {loading && (
+          <div style={{
+            position: 'absolute', inset: 0, display: 'flex', alignItems: 'center',
+            justifyContent: 'center', opacity: 0.5, fontSize: '0.85rem',
+          }}>
+            Loading...
+          </div>
+        )}
+      </div>
 
       {/* Control bar */}
       <div style={{
-        display: 'flex',
-        gap: '10px',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: '10px 16px',
-        borderTop: '1px solid rgba(255,255,255,0.1)',
+        display: 'flex', gap: '10px', justifyContent: 'center', alignItems: 'center',
+        padding: '10px 16px', borderTop: '1px solid rgba(255,255,255,0.1)',
+        flexWrap: 'wrap',
       }}>
         {phase === 'idle' && (
-          <button
-            style={{ ...btnStyle, opacity: canDeal ? 1 : 0.4 }}
-            disabled={!canDeal}
-            onClick={deal}
-          >
-            Deal (${currentBet})
-          </button>
-        )}
-
-        {(phase === 'playerTurn') && (
           <>
-            <button style={btnStyle} onClick={hit}>Hit</button>
-            <button style={btnStyle} onClick={stand}>Stand</button>
-            <button
-              style={{ ...btnStyle, opacity: canDoubleNow ? 1 : 0.4 }}
-              disabled={!canDoubleNow}
-              onClick={double}
-            >
-              Double
-            </button>
+            {/* Bet controls */}
+            <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginRight: '8px' }}>
+              <button style={{ ...btn, padding: '4px 10px', fontSize: '1rem' }} onClick={() => adjustBet(-BET_STEP)} disabled={currentBet <= MIN_BET}>−</button>
+              <span style={{ fontSize: '0.85rem', fontWeight: 600, minWidth: '50px', textAlign: 'center' }}>${currentBet}</span>
+              <button style={{ ...btn, padding: '4px 10px', fontSize: '1rem' }} onClick={() => adjustBet(BET_STEP)} disabled={currentBet >= coins}>+</button>
+            </div>
+            {/* Quick bets */}
+            <div style={{ display: 'flex', gap: '4px' }}>
+              {QUICK_BETS.map(a => (
+                <button key={a} style={{ ...btn, padding: '4px 10px', fontSize: '0.75rem', opacity: a <= coins ? 1 : 0.3 }}
+                        disabled={a > coins} onClick={() => setBet(a)}>${a}</button>
+              ))}
+            </div>
+            {/* Deal */}
+            <button style={{ ...btn, opacity: canDeal ? 1 : 0.4, background: 'rgba(255,255,255,0.15)' }}
+                    disabled={!canDeal} onClick={deal}>Deal</button>
           </>
         )}
 
-        {(phase === 'dealerTurn') && (
+        {phase === 'playerTurn' && (
+          <>
+            <button style={btn} onClick={hit}>Hit</button>
+            <button style={btn} onClick={stand}>Stand</button>
+            <button style={{ ...btn, opacity: canDoubleNow ? 1 : 0.4 }}
+                    disabled={!canDoubleNow} onClick={double}>Double (${currentBet * 2})</button>
+          </>
+        )}
+
+        {phase === 'dealerTurn' && (
           <span style={{ opacity: 0.5, fontSize: '0.85rem' }}>Dealer playing...</span>
         )}
 
         {phase === 'result' && (
-          <button style={btnStyle} onClick={newGame}>New Hand</button>
+          <button style={btn} onClick={newGame}>New Hand</button>
         )}
       </div>
     </div>
   )
 }
 
-// Local store access to avoid import noise
 const useGameStore = useGameState
 const usePlayerStore = usePlayerState

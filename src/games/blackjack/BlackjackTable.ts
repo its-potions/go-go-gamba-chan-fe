@@ -153,9 +153,11 @@ export class BlackjackTable {
   renderPlayerCards(cards: Card[]): void {
     this.playerCards.removeChildren()
     for (const card of cards) {
-      this.playerCards.addChild(createCardSprite(card, true))
+      const sprite = createCardSprite(card, true)
+      if (sprite) this.playerCards.addChild(sprite)
     }
     this.positionCardRow(this.playerCards)
+    console.log(`[Table] player cards: ${this.playerCards.children.length}`)
   }
 
   /** Render the dealer's hand. Set showHole=true after stand to flip the hole card */
@@ -163,9 +165,11 @@ export class BlackjackTable {
     this.dealerCards.removeChildren()
     for (let i = 0; i < cards.length; i++) {
       const faceUp = i === 0 || showHole // First card face up, rest face up after stand
-      this.dealerCards.addChild(createCardSprite(cards[i], faceUp))
+      const sprite = createCardSprite(cards[i], faceUp)
+      if (sprite) this.dealerCards.addChild(sprite)
     }
     this.positionCardRow(this.dealerCards)
+    console.log(`[Table] dealer cards: ${this.dealerCards.children.length}`)
   }
 
   /** Update the hand value display */

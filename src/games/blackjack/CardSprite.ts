@@ -1,66 +1,91 @@
-import { Assets, Sprite, Texture } from 'pixi.js'
+import { Sprite, Texture, ImageSource } from 'pixi.js'
 import type { Card, Suit } from '../../rules/types'
 
-export const CARD_WIDTH = 165
-export const CARD_HEIGHT = 250
-export const CARD_SCALE = 0.27
+// Actual card PNG dimensions are 290×400
+export const CARD_WIDTH = 290
+export const CARD_HEIGHT = 400
+export const CARD_SCALE = 0.25
 
-/** Maps our Suit type to the filename prefix */
-const SUIT_MAP: Record<Suit, string> = {
+const SUIT_PREFIX: Record<Suit, string> = {
   clubs: 'C',
   diamonds: 'D',
   hearts: 'H',
   spades: 'S',
 }
 
-/** Build the asset key for a card PNG */
-function cardAssetKey(card: Card): string {
-  const suit = SUIT_MAP[card.suit]
-  return `/cards/${suit}${card.rank}.png`
+function cardFilename(card: Card): string {
+  return `${SUIT_PREFIX[card.suit]}${card.rank}.png`
 }
 
-/** Asset key for the card back */
-const BACK_BLUE_KEY = '/cards/Back_Blue.png'
+/** Local cache: filename → Texture (not PixiJS's global Cache) */
+const localCache = new Map<string, Texture>()
+let backTexture: Texture | null = null
+let loaded = false
 
-/** Preload all card textures from the public/cards/ folder */
 export async function loadCardAssets(): Promise<void> {
-  const assets = new Set<string>()
+  if (loaded) return
+  loaded = true
 
   const suits: Suit[] = ['clubs', 'diamonds', 'hearts', 'spades']
   const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']
 
+  // Helper: load a single image → Texture
+  const loadOne = (url: string, key: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      const img = new Image()
+      img.onload = () => {
+        try {
+          const tex = new Texture({ source: new ImageSource({ resource: img }) })
+          if (key === 'back') {
+            backTexture = tex
+          } else {
+            localCache.set(key, tex)
+          }
+          resolve(true)
+        } catch (e) {
+          console.warn(`[CardSprite] Texture creation failed: ${url}`, e)
+          resolve(false)
+        }
+      }
+      img.onerror = () => {
+        console.warn(`[CardSprite] Image load failed: ${url}`)
+        resolve(false)
+      }
+      img.src = url
+    })
+
+  // Load back first
+  await loadOne('/cards/Back_Blue.png', 'back')
+
+  // Load all 52 cards
+  let okCount = 0
+  const promises = []
   for (const suit of suits) {
     for (const rank of ranks) {
-      const card: Card = {
-        suit,
-        rank: rank as Card['rank'],
-        numericValue: 0,
-      }
-      assets.add(cardAssetKey(card))
+      const card: Card = { suit, rank: rank as Card['rank'], numericValue: 0 }
+      const key = cardFilename(card)
+      promises.push(loadOne(`/cards/${key}`, key).then(r => { if (r) okCount++ }))
     }
   }
-  assets.add(BACK_BLUE_KEY)
+  await Promise.all(promises)
 
-  await Assets.load([...assets])
+  console.log(`[CardSprite] loaded: back=${!!backTexture}, cards=${okCount}/52`)
 }
 
-/** Get a cached texture for a card */
-export function getCardTexture(card: Card): Texture {
-  return Texture.from(cardAssetKey(card))
+export function getCardTexture(card: Card): Texture | null {
+  const key = cardFilename(card)
+  return localCache.get(key) ?? null
 }
 
-/** Get the card back texture */
-export function getBackTexture(): Texture {
-  return Texture.from(BACK_BLUE_KEY)
+export function getBackTexture(): Texture | null {
+  return backTexture
 }
 
-/** Create a PixiJS Sprite for a card */
-export function createCardSprite(card: Card, faceUp: boolean = true): Sprite {
+export function createCardSprite(card: Card, faceUp: boolean = true): Sprite | null {
   const texture = faceUp ? getCardTexture(card) : getBackTexture()
-  const sprite = new Sprite({
-    texture,
-    anchor: { x: 0.5, y: 0.5 },
-    scale: CARD_SCALE,
-  })
-  return sprite
+  if (!texture) {
+    console.warn(`[CardSprite] missing texture for ${card.suit} ${card.rank}`)
+    return null
+  }
+  return new Sprite({ texture, anchor: 0.5, scale: CARD_SCALE })
 }

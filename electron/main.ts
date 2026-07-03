@@ -40,9 +40,21 @@ function createWindow() {
 
   win.setAspectRatio(550 / 300)
 
+  // Open DevTools automatically in dev mode (frameless window blocks F12 / right-click)
+  if (VITE_DEV_SERVER_URL) {
+    win.webContents.openDevTools()
+  }
+
   // Test active push message to Renderer-process.
   win.webContents.on('did-finish-load', () => {
     win?.webContents.send('main-process-message', (new Date).toLocaleString())
+  })
+
+  // Keyboard shortcut to open DevTools (Ctrl+Shift+I / Cmd+Shift+I)
+  win.webContents.on('before-input-event', (_event, input) => {
+    if (input.key === 'I' && input.control && input.shift) {
+      win?.webContents.toggleDevTools()
+    }
   })
 
   if (VITE_DEV_SERVER_URL) {
