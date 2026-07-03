@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Application } from 'pixi.js'
 import { useGameState, usePlayerState } from '../../states'
-import { createShoe, handValue, isBlackjack, isBust, canDouble, dealerPlay, determineWinner, payout } from '../../rules/blackjack'
+import { createShoe, handValue, isBlackjack, isBust, canDouble, canSplit, dealerPlay, determineWinner, payout } from '../../rules/blackjack'
 import type { Card, Deck } from '../../rules/types'
 import { BlackjackTable } from './BlackjackTable'
 import { loadCardAssets } from './CardSprite'
@@ -16,12 +16,14 @@ export default function BlackjackScreen() {
   const canvasRef = useRef<HTMLDivElement>(null)
   const tableRef = useRef<BlackjackTable | null>(null)
   const deckRef = useRef<Deck>([])
-  const playerHandRef = useRef<Card[]>([])
   const dealerHandRef = useRef<Card[]>([])
+  const playerHandsRef = useRef<Card[][]>([[]])  // Can have multiple hands after split
+  const currentHandIndexRef = useRef(0)  // Which hand is being played during split
 
   const [phase, setPhase] = useState<GamePhase>('idle')
   const [loading, setLoading] = useState(true)
   const [currentBet, setCurrentBet] = useState(MIN_BET)
+  const [activeHandIndex, setActiveHandIndex] = useState(0)  // For UI updates
 
   const coins = useGameStore(s => s.coins)
   const spendCoins = useGameStore(s => s.spendCoins)
@@ -107,15 +109,15 @@ export default function BlackjackScreen() {
 
     const pCards = [shoe.pop()!, shoe.pop()!]
     const dCards = [shoe.pop()!, shoe.pop()!]
-    playerHandRef.current = pCards
+    playerHandsRef.current = [pCards]  // Initialize with single hand
+    currentHandIndexRef.current = 0
     dealerHandRef.current = dCards
 
     table.clear()
-    table.renderPlayerCards(pCards)
+    table.renderPlayerHands(playerHandsRef.current, 0)
     table.renderDealerCards(dCards, false)
 
     const pv = handValue(pCards)
-    table.updatePlayerScore(`${pv.best}`)
     table.updateDealerScore('?')
 
     const pBJ = isBlackjack(pCards)
@@ -135,8 +137,63 @@ export default function BlackjackScreen() {
       setPhase('result')
     } else {
       setPhase('playerTurn')
+      setActiveHandIndex(0)
     }
   }, [coins, currentBet, phase, spendCoins, addCoins, recordInput, setAutoPlaying, recordGame])
+
+  // ── Advance to next hand or dealer turn ──
+  const advanceHand = useCallback(async (hands: Card[][], currentIndex: number, bet: number) => {
+    const table = tableRef.current
+    const shoe = deckRef.current
+    if (!table || !shoe) return
+
+    // Move to next hand
+    const nextIndex = currentIndex + 1
+    if (nextIndex < hands.length) {
+      // Play next hand
+      currentHandIndexRef.current = nextIndex
+      setActiveHandIndex(nextIndex)
+      table.setActiveHand(nextIndex)
+      return
+    }
+
+    // All hands done, dealer plays
+    setPhase('dealerTurn')
+
+    // Reveal hole card
+    table.renderDealerCards(dealerHandRef.current, true)
+    await new Promise(resolve => setTimeout(resolve, 300))
+
+    // Draw sequentially
+    const dHand = [...dealerHandRef.current]
+    while (handValue(dHand).best < 17) {
+      await new Promise(resolve => setTimeout(resolve, 500))
+      const card = shoe.pop()
+      if (!card) break
+      dHand.push(card)
+      dealerHandRef.current = dHand
+      table.renderDealerCards(dHand, true)
+      table.updateDealerScore(`${handValue(dHand).best}`)
+    }
+
+    // Evaluate each hand
+    let totalPayout = 0
+    const results: string[] = []
+    for (let i = 0; i < hands.length; i++) {
+      const result = determineWinner(hands[i], dHand)
+      const w = payout(result, bet, false)
+      totalPayout += w
+      const pv = handValue(hands[i])
+      // Only show "Hand N" prefix when split (multiple hands)
+      const prefix = hands.length > 1 ? `Hand ${i + 1}: ` : ''
+      results.push(`${prefix}${pv.best} - ${result === 'player' ? 'Win' : result === 'dealer' ? 'Lose' : 'Push'}`)
+    }
+
+    addCoins(totalPayout)
+    table.updateDealerScore(`${handValue(dHand).best}`)
+    table.showResult(results.join('\n'))
+    setPhase('result')
+  }, [addCoins])
 
   // ── Hit ──
   const hit = useCallback(() => {
@@ -145,100 +202,90 @@ export default function BlackjackScreen() {
 
     const table = tableRef.current
     const shoe = deckRef.current
-    if (!table) return
+    if (!table || !shoe) return
 
+    const hands = playerHandsRef.current
+    const idx = currentHandIndexRef.current
     const card = shoe.pop()
     if (!card) return
-    playerHandRef.current.push(card)
 
-    table.renderPlayerCards(playerHandRef.current)
-    const pv = handValue(playerHandRef.current)
-    table.updatePlayerScore(`${pv.best}`)
+    hands[idx].push(card)
+    table.renderPlayerHands(hands, idx)
 
-    if (isBust(playerHandRef.current)) {
-      table.showResult('Bust!')
-      recordGame({ win: false, tie: false, bet: currentBet, payout: 0 })
-      setPhase('result')
+    if (isBust(hands[idx])) {
+      // This hand busted, move to next
+      advanceHand(hands, idx, currentBet)
     }
-  }, [phase, currentBet, recordInput, recordGame])
+  }, [phase, currentBet, recordInput, advanceHand])
 
   // ── Stand ──
   const stand = useCallback(() => {
     if (phase !== 'playerTurn') return
     recordInput()
 
-    const table = tableRef.current
+    const hands = playerHandsRef.current
+    const idx = currentHandIndexRef.current
+    advanceHand(hands, idx, currentBet)
+  }, [phase, currentBet, recordInput, advanceHand])
+
+  // ── Split ──
+  const split = useCallback(() => {
+    if (phase !== 'playerTurn') return
+    const hands = playerHandsRef.current
+    const idx = currentHandIndexRef.current
+    if (!canSplit(hands[idx]) || coins < currentBet) return
+
+    recordInput()
     const shoe = deckRef.current
-    if (!table) return
+    if (!shoe) return
 
-    setPhase('dealerTurn')
+    const card1 = hands[idx][0]
+    const card2 = hands[idx][1]
+    const newCard1 = shoe.pop()
+    const newCard2 = shoe.pop()
+    if (!newCard1 || !newCard2) return
 
-    table.renderDealerCards(dealerHandRef.current, true)
-    const dHand = dealerPlay(dealerHandRef.current, shoe)
-    dealerHandRef.current = dHand
-    table.renderDealerCards(dHand, true)
+    // Replace current hand with two hands
+    hands[idx] = [card1, newCard1]
+    hands.splice(idx + 1, 0, [card2, newCard2])
 
-    const result = determineWinner(playerHandRef.current, dHand)
-    const w = payout(result, currentBet, false)
-    addCoins(w)
+    playerHandsRef.current = hands
+    spendCoins(currentBet)
 
-    const pv = handValue(playerHandRef.current)
-    const dv = handValue(dHand)
-    table.updatePlayerScore(`${pv.best}`)
-    table.updateDealerScore(`${dv.best}`)
-
-    const msg = result === 'player' ? 'You Win!' : result === 'dealer' ? 'Dealer Wins' : 'Push!'
-    table.showResult(msg)
-    recordGame({ win: result === 'player', tie: result === 'push', bet: currentBet, payout: w })
-    setPhase('result')
-  }, [phase, currentBet, addCoins, recordInput, recordGame])
+    tableRef.current?.renderPlayerHands(hands, idx)
+    setActiveHandIndex(idx)
+  }, [phase, coins, currentBet, spendCoins, recordInput])
 
   // ── Double ──
   const double = useCallback(() => {
-    if (phase !== 'playerTurn' || !canDouble(playerHandRef.current) || coins < currentBet) return
+    if (phase !== 'playerTurn') return
+    const hands = playerHandsRef.current
+    const idx = currentHandIndexRef.current
+    if (!canDouble(hands[idx]) || coins < currentBet) return
+
     recordInput()
-
-    const table = tableRef.current
     const shoe = deckRef.current
-    if (!table) return
-
-    const doubledBet = currentBet * 2
+    if (!shoe) return
 
     spendCoins(currentBet)
-    setCurrentBet(doubledBet)
-
     const card = shoe.pop()
     if (!card) return
-    playerHandRef.current.push(card)
-    table.renderPlayerCards(playerHandRef.current)
 
-    const pv = handValue(playerHandRef.current)
-    table.updatePlayerScore(`${pv.best}`)
+    hands[idx].push(card)
+    tableRef.current?.renderPlayerHands(hands, idx)
 
-    setPhase('dealerTurn')
-    table.renderDealerCards(dealerHandRef.current, true)
-    const dHand = dealerPlay(dealerHandRef.current, shoe)
-    dealerHandRef.current = dHand
-    table.renderDealerCards(dHand, true)
-
-    const result = determineWinner(playerHandRef.current, dHand)
-    const w = payout(result, doubledBet, false)
-    addCoins(w)
-
-    const dv = handValue(dHand)
-    table.updatePlayerScore(`${pv.best}`)
-    table.updateDealerScore(`${dv.best}`)
-    const msg = result === 'player' ? 'You Win!' : result === 'dealer' ? 'Dealer Wins' : 'Push!'
-    table.showResult(msg)
-    recordGame({ win: result === 'player', tie: result === 'push', bet: doubledBet, payout: w })
-    setPhase('result')
-  }, [phase, currentBet, coins, spendCoins, addCoins, recordInput, recordGame])
+    // After double, auto-stand and move to next hand
+    advanceHand(hands, idx, currentBet * 2)
+  }, [phase, currentBet, coins, spendCoins, recordInput, advanceHand])
 
   // ── New hand ──
   const newGame = useCallback(() => {
     recordInput()
     setCurrentBet(MIN_BET)
     setPhase('idle')
+    playerHandsRef.current = [[]]
+    currentHandIndexRef.current = 0
+    setActiveHandIndex(0)
     tableRef.current?.clear()
   }, [recordInput])
 
@@ -249,7 +296,7 @@ export default function BlackjackScreen() {
   }, [stopGame, setView])
 
   const canDeal = phase === 'idle' && coins >= currentBet
-  const canDoubleNow = phase === 'playerTurn' && canDouble(playerHandRef.current) && coins >= currentBet
+  const canDoubleNow = phase === 'playerTurn' && canDouble(playerHandsRef.current[currentHandIndexRef.current]) && coins >= currentBet
 
   return (
     <div ref={canvasRef} className="blackjack-container">
@@ -292,6 +339,8 @@ export default function BlackjackScreen() {
             <button className="glass-btn blackjack-action-btn" onClick={stand}>Stand</button>
             <button className="glass-btn blackjack-action-btn" style={{ opacity: canDoubleNow ? 1 : 0.4 }}
               disabled={!canDoubleNow} onClick={double}>Double</button>
+            <button className="glass-btn blackjack-action-btn" style={{ opacity: canSplit(playerHandsRef.current[currentHandIndexRef.current]) && coins >= currentBet ? 1 : 0.4 }}
+              disabled={!canSplit(playerHandsRef.current[currentHandIndexRef.current]) || coins < currentBet} onClick={split}>Split</button>
           </div>
         </div>
       )}
@@ -301,7 +350,7 @@ export default function BlackjackScreen() {
 
       {/* ── Bottom-right: status ── */}
       <div className="blackjack-bottom-right">
-        {phase === 'dealerTurn' && <span className="text-sm text-muted">Dealer playing...</span>}
+        {/* Dealer turn status removed - cards now draw sequentially */}
       </div>
     </div>
   )

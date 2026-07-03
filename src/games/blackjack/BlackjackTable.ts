@@ -1,6 +1,7 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js'
 import type { Card } from '../../rules/types'
 import { createCardSprite, CARD_SCALE, CARD_WIDTH } from './CardSprite'
+import { handValue } from '../../rules/blackjack'
 
 // ── Visual constants ──
 const FELT_COLOR = 0x0d6b3f
@@ -45,19 +46,21 @@ export class BlackjackTable {
   private dealerLabel!: Text
   private playerLabel!: Text
   private dealerCardSlots: Container
-  private playerCardSlots: Container
+  private playerCardSlots: Container  // Holds all player hand containers
   private dealerCards: Container
-  private playerCards: Container
-  private playerValueText!: Text
+  private playerHands: Container[] = []  // Multiple hands for split
+  private activeHandBorder: Graphics  // Visual indicator for active hand
+  private playerValueTexts: Text[] = []
   private dealerValueText!: Text
   private resultText!: Text
+  private currentActiveIndex: number = 0
 
   constructor(stage: Container) {
     this.container = new Container({ label: 'blackjack-table' })
     this.dealerCards = new Container({ label: 'dealer-cards' })
-    this.playerCards = new Container({ label: 'player-cards' })
     this.dealerCardSlots = new Container({ label: 'dealer-card-slots' })
     this.playerCardSlots = new Container({ label: 'player-card-slots' })
+    this.activeHandBorder = new Graphics()
 
     this.buildScene()
     stage.addChild(this.container)
@@ -76,12 +79,16 @@ export class BlackjackTable {
     this.playerLabel.anchor.set(0.5, 0)
     this.container.addChild(this.playerLabel)
 
-    // Card containers
+    // Dealer card container
     this.container.addChild(this.dealerCardSlots)
     this.dealerCardSlots.addChild(this.dealerCards)
 
+    // Player card container (holds multiple hand containers)
     this.container.addChild(this.playerCardSlots)
-    this.playerCardSlots.addChild(this.playerCards)
+
+    // Active hand border (drawn around the current hand)
+    this.activeHandBorder.visible = false
+    this.playerCardSlots.addChild(this.activeHandBorder)
 
     // Hand values — right-aligned, felt edge minus padding
     this.dealerValueText = new Text({ text: '', style: valueStyle })
@@ -137,8 +144,9 @@ export class BlackjackTable {
     this.positionCardRow(this.dealerCards)
 
     this.playerCardSlots.position.set(w / 2, playerCardsY + CARD_TOP_OFFSET)
-    this.playerCards.position.set(0, 0)
-    this.positionCardRow(this.playerCards)
+
+    // Position all player hands
+    this.positionAllHands(w)
 
     // Scores — right edge with padding (position below visual bottom of cards)
     this.dealerValueText.position.set(scoreX, dealerCardsY + CARD_H + 4)
@@ -152,12 +160,115 @@ export class BlackjackTable {
     const count = row.children.length
     if (count === 0) return
     const cardW = CARD_WIDTH * CARD_SCALE
-    const totalW = count * cardW + (count - 1) * CARD_GAP
-    const startX = -totalW / 2 + cardW / 2
 
-    for (let i = 0; i < count; i++) {
-      row.children[i].position.set(startX + i * (cardW + CARD_GAP), 0)
+    // Overlap first 2 cards by 50%, 3rd+ at normal spacing
+    if (count >= 3) {
+      const overlap = cardW * 0.5  // 50% overlap
+      const totalW = cardW + overlap + cardW + CARD_GAP
+      const startX = -totalW / 2 + cardW / 2
+
+      row.children[0].position.set(startX, 0)
+      row.children[1].position.set(startX + overlap, 0)
+      for (let i = 2; i < count; i++) {
+        row.children[i].position.set(startX + overlap + cardW + CARD_GAP + (i - 2) * (cardW + CARD_GAP), 0)
+      }
+    } else {
+      const totalW = count * cardW + (count - 1) * CARD_GAP
+      const startX = -totalW / 2 + cardW / 2
+
+      for (let i = 0; i < count; i++) {
+        row.children[i].position.set(startX + i * (cardW + CARD_GAP), 0)
+      }
     }
+  }
+
+  private positionAllHands(w: number): void {
+    const handCount = this.playerHands.length
+    if (handCount === 0) return
+
+    // Space hands horizontally
+    const handSpacing = 180  // pixels between hand centers
+    const totalWidth = (handCount - 1) * handSpacing
+    const startX = -totalWidth / 2
+
+    for (let i = 0; i < handCount; i++) {
+      const handContainer = this.playerHands[i]
+      handContainer.position.set(startX + i * handSpacing, 0)
+      this.positionCardRow(handContainer)
+    }
+  }
+
+  renderPlayerHands(hands: Card[][], activeIndex: number): void {
+    // Clear old hands
+    this.playerCardSlots.removeChildren()
+    this.playerHands = []
+
+    // If only one hand, render normally (no border needed)
+    if (hands.length === 1) {
+      const handContainer = new Container({ label: 'player-hand-0' })
+      for (const card of hands[0]) {
+        const sprite = createCardSprite(card, true)
+        if (sprite) handContainer.addChild(sprite)
+      }
+      this.positionCardRow(handContainer)
+      this.playerHands.push(handContainer)
+      this.playerCardSlots.addChild(handContainer)
+      this.activeHandBorder.visible = false
+      this.updatePlayerScore(`${handValue(hands[0]).best}`)
+      return
+    }
+
+    // Multiple hands (split) - show them side by side with labels
+    for (let i = 0; i < hands.length; i++) {
+      const handContainer = new Container({ label: `player-hand-${i}` })
+
+      for (const card of hands[i]) {
+        const sprite = createCardSprite(card, true)
+        if (sprite) handContainer.addChild(sprite)
+      }
+
+      this.positionCardRow(handContainer)
+      this.playerHands.push(handContainer)
+      this.playerCardSlots.addChild(handContainer)
+
+      // Add hand label (only visible during split)
+      const label = new Text({ text: `Hand ${i + 1}`, style: labelStyle })
+      label.anchor.set(0.5, 1)
+      label.position.set(0, -CARD_H / 2 - 4)
+      label.visible = hands.length > 1
+      handContainer.addChild(label)
+    }
+
+    // Re-add the active hand border on top
+    this.playerCardSlots.addChild(this.activeHandBorder)
+
+    // Position all hands
+    const w = this.container.parent?.width ?? 800
+    this.positionAllHands(w)
+
+    // Set active hand (show border)
+    this.setActiveHand(activeIndex)
+
+    // Update player score display
+    this.updatePlayerScore(`${handValue(hands[activeIndex]).best}`)
+  }
+
+  setActiveHand(index: number): void {
+    this.currentActiveIndex = index
+    this.activeHandBorder.visible = true
+
+    // Draw border around active hand
+    const handContainer = this.playerHands[index]
+    if (!handContainer) return
+
+    const cardCount = handContainer.children.length
+    const cardW = CARD_WIDTH * CARD_SCALE
+    const totalW = cardCount * cardW + (cardCount - 1) * CARD_GAP
+    const padding = 10
+
+    this.activeHandBorder.clear()
+    this.activeHandBorder.rect(-totalW / 2 - padding, -CARD_H / 2 - padding, totalW + padding * 2, CARD_H + padding * 2)
+    this.activeHandBorder.stroke({ width: 3, color: 0xffd700 })
   }
 
   renderPlayerCards(cards: Card[]): void {
@@ -181,6 +292,7 @@ export class BlackjackTable {
 
   updatePlayerScore(value: string): void {
     this.playerValueText.text = value
+    this.playerValueText.visible = true
   }
 
   updateDealerScore(value: string): void {
@@ -197,9 +309,18 @@ export class BlackjackTable {
   }
 
   clear(): void {
-    this.playerCards.removeChildren()
+    // Clear player hands
+    this.playerCardSlots.removeChildren()
+    this.playerHands = []
+    this.playerValueTexts = []
+    this.activeHandBorder.visible = false
+
+    // Re-add the border for next use
+    this.playerCardSlots.addChild(this.activeHandBorder)
+
+    // Clear dealer cards
     this.dealerCards.removeChildren()
-    this.playerValueText.text = ''
+
     this.dealerValueText.text = ''
     this.hideResult()
   }
