@@ -4,7 +4,7 @@ import type { Card, Suit } from '../../rules/types'
 // Actual card PNG dimensions are 290×400
 export const CARD_WIDTH = 290
 export const CARD_HEIGHT = 400
-export const CARD_SCALE = 0.25
+export const CARD_SCALE = 0.17
 
 const SUIT_PREFIX: Record<Suit, string> = {
   clubs: 'C',

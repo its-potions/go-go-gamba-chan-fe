@@ -1,0 +1,14 @@
+// ── Blackjack-specific styles ──
+
+// Loading overlay inside the canvas area.
+// Uses position:absolute to layer on top of the PixiJS canvas.
+// Internal layout is flexbox so the text stays centered.
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.5;
+  font-size: 0.85rem;
+}

@@ -9,35 +9,13 @@ const GAME_LIST: { type: GameType; label: string; desc: string }[] = [
 
 function TitleScreen({ onSelectGame }: { onSelectGame: (game: GameType) => void }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', padding: '16px' }}>
-      <h1 style={{ fontSize: '1.6rem', fontWeight: 700, textAlign: 'center', marginTop: '8px' }}>
-        Go! Go! Gamba-Chan!
-      </h1>
-      <p style={{ fontSize: '0.85rem', opacity: 0.6, marginBottom: '8px' }}>
-        Pick a game to play
-      </p>
+    <div className="title-screen">
+      <h1>Go! Go! Gamba-Chan!</h1>
+      <p className="text-sm text-muted">Pick a game to play</p>
       {GAME_LIST.map((game) => (
-        <button
-          key={game.type}
-          onClick={() => onSelectGame(game.type)}
-          style={{
-            width: '100%',
-            maxWidth: '300px',
-            padding: '14px 20px',
-            border: '1px solid rgba(255,255,255,0.15)',
-            borderRadius: '10px',
-            background: 'rgba(255,255,255,0.06)',
-            color: '#fff',
-            fontSize: '1rem',
-            cursor: 'pointer',
-            textAlign: 'left' as const,
-            transition: 'background 0.15s',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.12)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.06)')}
-        >
-          <div style={{ fontWeight: 600, marginBottom: '4px' }}>{game.label}</div>
-          <div style={{ fontSize: '0.75rem', opacity: 0.6 }}>{game.desc}</div>
+        <button key={game.type} className="game-card" onClick={() => onSelectGame(game.type)}>
+          <div className="game-card-title">{game.label}</div>
+          <div className="game-card-desc">{game.desc}</div>
         </button>
       ))}
     </div>
@@ -45,33 +23,11 @@ function TitleScreen({ onSelectGame }: { onSelectGame: (game: GameType) => void 
 }
 
 function CasinoScreen() {
-  const { activeGame, stopGame, setView } = useGameState()
+  const { activeGame } = useGameState()
 
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Back bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 12px' }}>
-        <button
-          onClick={() => { stopGame(); setView('title') }}
-          style={{
-            padding: '4px 12px',
-            border: '1px solid rgba(255,255,255,0.2)',
-            borderRadius: '6px',
-            background: 'transparent',
-            color: '#fff',
-            fontSize: '0.8rem',
-            cursor: 'pointer',
-          }}
-        >
-          ← Back
-        </button>
-        <span style={{ fontSize: '0.8rem', opacity: 0.6 }}>
-          {activeGame === 'blackjack' ? '♠ Blackjack' : '♣ Texas Hold\'em'}
-        </span>
-      </div>
-
-      {/* Game content */}
-      <div style={{ flex: 1, minHeight: 0 }}>
+    <div className="casino-screen">
+      <div className="flex-1" style={{ minHeight: 0 }}>
         {activeGame === 'blackjack' && <BlackjackScreen />}
         {activeGame === 'poker' && (
           <div style={{ padding: '16px', opacity: 0.5 }}>Texas Hold'em — coming soon</div>
@@ -85,28 +41,14 @@ function PlaceholderScreen({ view }: { view: string }) {
   const { setView } = useGameState()
   return (
     <div style={{ padding: '16px' }}>
-      <button
-        onClick={() => setView('title')}
-        style={{
-          padding: '6px 14px',
-          border: '1px solid rgba(255,255,255,0.2)',
-          borderRadius: '6px',
-          background: 'transparent',
-          color: '#fff',
-          fontSize: '0.8rem',
-          cursor: 'pointer',
-          marginBottom: '12px',
-        }}
-      >
-        ← Back
-      </button>
-      <p style={{ opacity: 0.5 }}>{view} — coming soon</p>
+      <button className="glass-btn-sm" onClick={() => setView('title')}>← Back</button>
+      <p className="text-muted text-sm" style={{ marginTop: '12px' }}>{view} — coming soon</p>
     </div>
   )
 }
 
 function App() {
-  const { activeView, coins, startGame, recordInput } = useGameState()
+  const { activeView, startGame, recordInput } = useGameState()
 
   const handleSelectGame = (game: GameType) => {
     recordInput()
@@ -114,20 +56,8 @@ function App() {
   }
 
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Top bar */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'flex-end',
-        padding: '8px 12px',
-        fontSize: '0.8rem',
-        opacity: 0.5,
-      }}>
-        <span>🪙 {coins.toLocaleString()}</span>
-      </div>
-
-      {/* Main content */}
-      <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+    <div className="app-shell">
+      <div className="flex-1 flex-row justify-center">
         {activeView === 'title' && <TitleScreen onSelectGame={handleSelectGame} />}
         {activeView === 'casino' && <CasinoScreen />}
         {activeView === 'shop' && <PlaceholderScreen view="Shop" />}

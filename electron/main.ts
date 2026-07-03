@@ -28,8 +28,6 @@ function createWindow() {
   win = new BrowserWindow({
     width: 550,
     height: 300,
-    frame: false,
-    transparent: true,
     alwaysOnTop: true,
     resizable: true,
     icon: path.join(process.env.VITE_PUBLIC, 'electron-vite.svg'),
@@ -37,8 +35,6 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.mjs'),
     },
   })
-
-  win.setAspectRatio(550 / 300)
 
   // Open DevTools automatically in dev mode (frameless window blocks F12 / right-click)
   if (VITE_DEV_SERVER_URL) {

@@ -12,17 +12,6 @@ const BET_STEP = 10
 const MIN_BET = 10
 const QUICK_BETS = [10, 25, 50, 100]
 
-const btn: React.CSSProperties = {
-  padding: '8px 18px',
-  border: '1px solid rgba(255,255,255,0.25)',
-  borderRadius: '8px',
-  background: 'rgba(255,255,255,0.08)',
-  color: '#fff',
-  fontSize: '0.85rem',
-  fontWeight: 600,
-  cursor: 'pointer',
-}
-
 export default function BlackjackScreen() {
   const canvasRef = useRef<HTMLDivElement>(null)
   const tableRef = useRef<BlackjackTable | null>(null)
@@ -40,7 +29,8 @@ export default function BlackjackScreen() {
   const recordInput = useGameStore(s => s.recordInput)
   const recordGame = usePlayerStore(s => s.recordGame)
   const setAutoPlaying = useGameStore(s => s.setAutoPlaying)
-  // unused but kept for future nav
+  const stopGame = useGameStore(s => s.stopGame)
+  const setView = useGameStore(s => s.setView)
 
   // ── Init PixiJS ──
   useEffect(() => {
@@ -123,12 +113,11 @@ export default function BlackjackScreen() {
     table.clear()
     table.renderPlayerCards(pCards)
     table.renderDealerCards(dCards, false)
-    table.updateBet(currentBet)
 
     const pv = handValue(pCards)
-    table.updateScore(`${pv.best}`)
+    table.updatePlayerScore(`${pv.best}`)
+    table.updateDealerScore('?')
 
-    // Check naturals
     const pBJ = isBlackjack(pCards)
     const dBJ = isBlackjack(dCards)
 
@@ -164,7 +153,7 @@ export default function BlackjackScreen() {
 
     table.renderPlayerCards(playerHandRef.current)
     const pv = handValue(playerHandRef.current)
-    table.updateScore(`${pv.best}`)
+    table.updatePlayerScore(`${pv.best}`)
 
     if (isBust(playerHandRef.current)) {
       table.showResult('Bust!')
@@ -184,7 +173,6 @@ export default function BlackjackScreen() {
 
     setPhase('dealerTurn')
 
-    // Flip hole card & dealer play
     table.renderDealerCards(dealerHandRef.current, true)
     const dHand = dealerPlay(dealerHandRef.current, shoe)
     dealerHandRef.current = dHand
@@ -196,7 +184,8 @@ export default function BlackjackScreen() {
 
     const pv = handValue(playerHandRef.current)
     const dv = handValue(dHand)
-    table.updateScore(`${pv.best} vs ${dv.best}`)
+    table.updatePlayerScore(`${pv.best}`)
+    table.updateDealerScore(`${dv.best}`)
 
     const msg = result === 'player' ? 'You Win!' : result === 'dealer' ? 'Dealer Wins' : 'Push!'
     table.showResult(msg)
@@ -215,21 +204,17 @@ export default function BlackjackScreen() {
 
     const doubledBet = currentBet * 2
 
-    // Deduct the additional bet amount
     spendCoins(currentBet)
     setCurrentBet(doubledBet)
-    table.updateBet(doubledBet)
 
-    // One card
     const card = shoe.pop()
     if (!card) return
     playerHandRef.current.push(card)
     table.renderPlayerCards(playerHandRef.current)
 
     const pv = handValue(playerHandRef.current)
-    table.updateScore(`${pv.best}`)
+    table.updatePlayerScore(`${pv.best}`)
 
-    // Dealer turn
     setPhase('dealerTurn')
     table.renderDealerCards(dealerHandRef.current, true)
     const dHand = dealerPlay(dealerHandRef.current, shoe)
@@ -241,7 +226,8 @@ export default function BlackjackScreen() {
     addCoins(w)
 
     const dv = handValue(dHand)
-    table.updateScore(`${pv.best} vs ${dv.best}`)
+    table.updatePlayerScore(`${pv.best}`)
+    table.updateDealerScore(`${dv.best}`)
     const msg = result === 'player' ? 'You Win!' : result === 'dealer' ? 'Dealer Wins' : 'Push!'
     table.showResult(msg)
     recordGame({ win: result === 'player', tie: result === 'push', bet: doubledBet, payout: w })
@@ -254,69 +240,69 @@ export default function BlackjackScreen() {
     setCurrentBet(MIN_BET)
     setPhase('idle')
     tableRef.current?.clear()
-    tableRef.current?.updateBet(0)
   }, [recordInput])
+
+  // ── Back to title ──
+  const goBack = useCallback(() => {
+    stopGame()
+    setView('title')
+  }, [stopGame, setView])
 
   const canDeal = phase === 'idle' && coins >= currentBet
   const canDoubleNow = phase === 'playerTurn' && canDouble(playerHandRef.current) && coins >= currentBet
 
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* PixiJS canvas — always rendered so the ref is available when useEffect runs */}
-      <div ref={canvasRef} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {loading && (
-          <div style={{
-            position: 'absolute', inset: 0, display: 'flex', alignItems: 'center',
-            justifyContent: 'center', opacity: 0.5, fontSize: '0.85rem',
-          }}>
-            Loading...
-          </div>
-        )}
+    <div ref={canvasRef} style={{ width: '100%', height: '100%', position: 'relative' }}>
+      {loading && <div className="loading-overlay">Loading...</div>}
+
+      {/* ── Top-right: coins ── */}
+      <div className="game-top-right">
+        <span className="game-coin">🪙{coins.toLocaleString()}</span>
       </div>
 
-      {/* Control bar */}
-      <div style={{
-        display: 'flex', gap: '10px', justifyContent: 'center', alignItems: 'center',
-        padding: '10px 16px', borderTop: '1px solid rgba(255,255,255,0.1)',
-        flexWrap: 'wrap',
-      }}>
-        {phase === 'idle' && (
-          <>
-            {/* Bet controls */}
-            <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginRight: '8px' }}>
-              <button style={{ ...btn, padding: '4px 10px', fontSize: '1rem' }} onClick={() => adjustBet(-BET_STEP)} disabled={currentBet <= MIN_BET}>−</button>
-              <span style={{ fontSize: '0.85rem', fontWeight: 600, minWidth: '50px', textAlign: 'center' }}>${currentBet}</span>
-              <button style={{ ...btn, padding: '4px 10px', fontSize: '1rem' }} onClick={() => adjustBet(BET_STEP)} disabled={currentBet >= coins}>+</button>
+      {/* ── Left vertical controls ── */}
+      {phase === 'idle' && (
+        <div className="controls-left">
+          <div className="flex-col items-center gap-xs">
+            <span className="text-xs" style={{ fontWeight: 700, opacity: 0.8, marginBottom: '2px' }}>BET</span>
+            {QUICK_BETS.map(a => (
+              <button key={a} className="glass-btn-xs" style={{ width: '48px', opacity: a <= coins ? 0.9 : 0.25 }}
+                disabled={a > coins} onClick={() => setBet(a)}>${a}</button>
+            ))}
+            <div className="flex-row items-center gap-xs" style={{ marginTop: '2px' }}>
+              <button className="glass-btn-xs" style={{ width: '22px', padding: '2px 0' }}
+                onClick={() => adjustBet(-BET_STEP)} disabled={currentBet <= MIN_BET}>−</button>
+              <span className="text-xs" style={{ fontWeight: 700, minWidth: '30px', textAlign: 'center' }}>${currentBet}</span>
+              <button className="glass-btn-xs" style={{ width: '22px', padding: '2px 0' }}
+                onClick={() => adjustBet(BET_STEP)} disabled={currentBet >= coins}>+</button>
             </div>
-            {/* Quick bets */}
-            <div style={{ display: 'flex', gap: '4px' }}>
-              {QUICK_BETS.map(a => (
-                <button key={a} style={{ ...btn, padding: '4px 10px', fontSize: '0.75rem', opacity: a <= coins ? 1 : 0.3 }}
-                        disabled={a > coins} onClick={() => setBet(a)}>${a}</button>
-              ))}
-            </div>
-            {/* Deal */}
-            <button style={{ ...btn, opacity: canDeal ? 1 : 0.4, background: 'rgba(255,255,255,0.15)' }}
-                    disabled={!canDeal} onClick={deal}>Deal</button>
-          </>
-        )}
+            <button className="glass-btn-xs" style={{ width: '48px', background: 'rgba(255,255,255,0.12)' }}
+              disabled={!canDeal} onClick={deal}>Deal</button>
+          </div>
+        </div>
+      )}
 
-        {phase === 'playerTurn' && (
-          <>
-            <button style={btn} onClick={hit}>Hit</button>
-            <button style={btn} onClick={stand}>Stand</button>
-            <button style={{ ...btn, opacity: canDoubleNow ? 1 : 0.4 }}
-                    disabled={!canDoubleNow} onClick={double}>Double (${currentBet * 2})</button>
-          </>
-        )}
+      {phase === 'playerTurn' && (
+        <div className="controls-left">
+          <div className="flex-col items-center gap-xs">
+            <button className="glass-btn" style={{ width: '64px', padding: '6px 0', fontSize: '0.85rem', background: 'rgba(0,0,0,0.5)' }}
+              onClick={hit}>Hit</button>
+            <button className="glass-btn" style={{ width: '64px', padding: '6px 0', fontSize: '0.85rem', background: 'rgba(0,0,0,0.5)' }}
+              onClick={stand}>Stand</button>
+            <button className="glass-btn" style={{ width: '64px', padding: '6px 0', fontSize: '0.85rem', background: 'rgba(0,0,0,0.5)', opacity: canDoubleNow ? 1 : 0.4 }}
+              disabled={!canDoubleNow} onClick={double}>Double</button>
+          </div>
+        </div>
+      )}
 
-        {phase === 'dealerTurn' && (
-          <span style={{ opacity: 0.5, fontSize: '0.85rem' }}>Dealer playing...</span>
-        )}
+      {/* ── Bottom-left: back button ── */}
+      <button className="glass-btn-xs" style={{ position: 'absolute', bottom: '10px', left: '14px', zIndex: 10 }}
+        onClick={goBack}>← Back</button>
 
-        {phase === 'result' && (
-          <button style={btn} onClick={newGame}>New Hand</button>
-        )}
+      {/* ── Bottom-right: status / actions ── */}
+      <div style={{ position: 'absolute', bottom: '10px', right: '14px', zIndex: 10, display: 'flex', gap: '4px', alignItems: 'center' }}>
+        {phase === 'dealerTurn' && <span className="text-sm text-muted">Dealer playing...</span>}
+        {phase === 'result' && <button className="glass-btn-xs" onClick={newGame}>New Hand</button>}
       </div>
     </div>
   )
