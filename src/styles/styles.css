@@ -320,4 +320,219 @@ body {
   display: flex;
   gap: 0.4em;
   align-items: center;
+}
+
+.title-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 6%;
+  height: 100%;
+  gap: 1.2em;
+}
+
+.title-game-name {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #f0e6d3;
+  text-align: center;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.carousel-container {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  width: 100%;
+  max-width: 600px;
+  justify-content: center;
+  position: relative;
+}
+
+.carousel-arrow {
+  background: none;
+  border: none;
+  color: rgba(240, 230, 211, 0.7);
+  font-size: 2rem;
+  width: 2em;
+  height: 2em;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  z-index: 100;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.carousel-arrow.carousel-left {
+  left: -2.5em;
+}
+.carousel-arrow.carousel-right {
+  right: -2.5em;
+}
+.carousel-arrow:hover {
+  color: #f0e6d3;
+  transform: translateY(-50%) scale(1.2);
+}
+
+.carousel-track {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  flex: 1;
+  justify-content: center;
+  perspective: 1000px;
+}
+
+.carousel-card {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid transparent;
+  border-radius: 0.5em;
+  padding: 0.8em;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(2px);
+  width: 120px;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  flex-shrink: 0;
+  text-align: center;
+}
+.carousel-card.position-0 {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+  z-index: 3;
+}
+.carousel-card.position--1, .carousel-card.position-1 {
+  transform: scale(1) translateY(0);
+  opacity: 0.6;
+  z-index: 2;
+}
+.carousel-card:hover {
+  border-color: rgba(200, 168, 110, 0.8);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.carousel-card:hover.position-0 {
+  transform: scale(1) translateY(-8px);
+}
+.carousel-card:hover.position--1, .carousel-card:hover.position-1 {
+  transform: scale(1) translateY(-5px);
+  opacity: 0.85;
+}
+.carousel-card:not(:hover).position-0 {
+  animation: bounce-0 0.5s ease-out;
+}
+.carousel-card:not(:hover).position--1, .carousel-card:not(:hover).position-1 {
+  animation: bounce-1 0.4s ease-out;
+}
+
+@keyframes bounce-0 {
+  0% {
+    transform: scale(1) translateY(-8px);
+  }
+  30% {
+    transform: scale(1) translateY(0);
+  }
+  50% {
+    transform: scale(1) translateY(-3px);
+  }
+  70% {
+    transform: scale(1) translateY(0);
+  }
+  85% {
+    transform: scale(1) translateY(-1px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes bounce-1 {
+  0% {
+    transform: scale(1) translateY(-5px);
+  }
+  40% {
+    transform: scale(1) translateY(0);
+  }
+  60% {
+    transform: scale(1) translateY(-2px);
+  }
+  80% {
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+.carousel-card-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2em;
+  font-weight: 600;
+  color: #f0e6d3;
+}
+
+.card-emoji {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.card-text {
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.carousel-card-desc {
+  font-size: 0.85rem;
+  color: rgba(240, 230, 211, 0.7);
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-box {
+  background: rgba(13, 27, 14, 0.95);
+  border: 1px solid rgba(200, 168, 110, 0.5);
+  border-radius: 0.5em;
+  padding: 1.5em 2em;
+  text-align: center;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+.modal-box h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #f0e6d3;
+  margin-bottom: 0.5em;
+}
+.modal-box p {
+  font-size: 0.9rem;
+  color: rgba(240, 230, 211, 0.8);
+  margin-bottom: 1.2em;
+}
+
+.modal-buttons {
+  display: flex;
+  gap: 0.8em;
+  justify-content: center;
+}
+.modal-buttons .glass-btn {
+  min-width: 100px;
+  padding: 0.5em 1.2em;
+  font-size: 0.9rem;
 }/*# sourceMappingURL=styles.css.map */

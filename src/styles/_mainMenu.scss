@@ -1,0 +1,232 @@
+// ── Main Menu Carousel ──
+
+// Title screen container
+.title-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 6%;
+  height: 100%;
+  gap: 1.2em;
+}
+
+// Game name at top
+.title-game-name {
+  font-size: 2rem;
+  font-weight: 700;
+  color: #f0e6d3;
+  text-align: center;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+// Carousel container (arrows + track)
+.carousel-container {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  width: 100%;
+  max-width: 600px;
+  justify-content: center;
+  position: relative;
+}
+
+// Navigation arrows (no circle, just text)
+.carousel-arrow {
+  background: none;
+  border: none;
+  color: rgba(240, 230, 211, 0.7);
+  font-size: 2rem;
+  width: 2em;
+  height: 2em;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  z-index: 100;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+
+  &.carousel-left {
+    left: -2.5em;
+  }
+
+  &.carousel-right {
+    right: -2.5em;
+  }
+
+  &:hover {
+    color: #f0e6d3;
+    transform: translateY(-50%) scale(1.2);
+  }
+}
+
+// Track holding the 3 visible cards
+.carousel-track {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  flex: 1;
+  justify-content: center;
+  perspective: 1000px;
+}
+
+// Individual game cards (all same size)
+.carousel-card {
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid transparent;
+  border-radius: 0.5em;
+  padding: 0.8em;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(2px);
+  width: 120px;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  flex-shrink: 0;
+  text-align: center;
+
+  // All cards same size (3 visible items)
+  &.position-0 {
+    // Center card
+    transform: scale(1) translateY(0);
+    opacity: 1;
+    z-index: 3;
+  }
+
+  &.position--1, &.position-1 {
+    // Side cards - SAME size as center
+    transform: scale(1) translateY(0);
+    opacity: 0.6;
+    z-index: 2;
+  }
+
+  // Hover effect - raise vertically + show border
+  &:hover {
+    border-color: rgba(200, 168, 110, 0.8);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+
+    &.position-0 {
+      transform: scale(1) translateY(-8px);
+    }
+
+    &.position--1, &.position-1 {
+      transform: scale(1) translateY(-5px);
+      opacity: 0.85;
+    }
+  }
+
+  // Mouse off - bounce effect
+  &:not(:hover) {
+    &.position-0 {
+      animation: bounce-0 0.5s ease-out;
+    }
+
+    &.position--1, &.position-1 {
+      animation: bounce-1 0.4s ease-out;
+    }
+  }
+}
+
+// Bounce animations (random effects)
+@keyframes bounce-0 {
+  0% { transform: scale(1) translateY(-8px); }
+  30% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1) translateY(-3px); }
+  70% { transform: scale(1) translateY(0); }
+  85% { transform: scale(1) translateY(-1px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes bounce-1 {
+  0% { transform: scale(1) translateY(-5px); }
+  40% { transform: scale(1) translateY(0); }
+  60% { transform: scale(1) translateY(-2px); }
+  80% { transform: scale(1) translateY(0); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+// Card title - stacked emoji above text
+.carousel-card-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2em;
+  font-weight: 600;
+  color: #f0e6d3;
+}
+
+// Emoji on top
+.card-emoji {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+// Text below emoji
+.card-text {
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+// Card description
+.carousel-card-desc {
+  font-size: 0.85rem;
+  color: rgba(240, 230, 211, 0.7);
+}
+
+// ── Quit Confirmation Modal ──
+
+// Modal backdrop overlay
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+// Modal dialog box
+.modal-box {
+  background: rgba(13, 27, 14, 0.95);
+  border: 1px solid rgba(200, 168, 110, 0.5);
+  border-radius: 0.5em;
+  padding: 1.5em 2em;
+  text-align: center;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+
+  h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #f0e6d3;
+    margin-bottom: 0.5em;
+  }
+
+  p {
+    font-size: 0.9rem;
+    color: rgba(240, 230, 211, 0.8);
+    margin-bottom: 1.2em;
+  }
+}
+
+// Modal action buttons
+.modal-buttons {
+  display: flex;
+  gap: 0.8em;
+  justify-content: center;
+
+  .glass-btn {
+    min-width: 100px;
+    padding: 0.5em 1.2em;
+    font-size: 0.9rem;
+  }
+}
