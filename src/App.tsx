@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useGameState } from './states'
 import type { GameType } from './states/types'
 import BlackjackScreen from './games/blackjack/BlackjackScreen'
+import PokerScreen from './games/poker/PokerScreen'
 
 // Carousel items (games + stats + future items)
 const CAROUSEL_ITEMS = [
@@ -122,9 +123,7 @@ function CasinoScreen() {
     <div className="casino-screen">
       <div className="flex-1" style={{ minHeight: 0 }}>
         {activeGame === 'blackjack' && <BlackjackScreen />}
-        {activeGame === 'poker' && (
-          <div style={{ padding: '16px', opacity: 0.5 }}>Texas Hold'em — coming soon</div>
-        )}
+        {activeGame === 'poker' && <PokerScreen />}
       </div>
     </div>
   )

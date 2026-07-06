@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import type { GameType, ViewType, GameEvent } from './types'
 
+// ── Global Game State ──
+// Tracks: which game is active, navigation, idle detection, coins
+// Does NOT track game-specific state (that's in each game's state)
+
 interface GameState {
   coins: number
   activeView: ViewType
@@ -45,7 +49,7 @@ export const useGameState = create<GameState>((set, get) => ({
 
   startGame: (game) => set({ activeGame: game, activeView: 'casino' }),
 
-  stopGame: () => set({ activeGame: null }),
+  stopGame: () => set({ activeGame: null, activeView: 'title' }),
 
   addCoins: (amount) => set((state) => ({ coins: state.coins + amount })),
 

@@ -1,0 +1,100 @@
+// ── Poker Game Styles ──
+
+// Poker screen container
+.poker-screen {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+// Game info overlay (top-left)
+.poker-game-info {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: #f0e6d3;
+  font-size: 14px;
+  z-index: 10;
+  background: rgba(13, 27, 14, 0.8);
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(200, 168, 110, 0.5);
+
+  div {
+    margin-bottom: 4px;
+  }
+}
+
+// Game message (center)
+.poker-game-message {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #f0e6d3;
+  font-size: 24px;
+  font-weight: bold;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+  z-index: 20;
+  pointer-events: none;
+}
+
+// Betting controls (bottom)
+.poker-controls {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  z-index: 10;
+  background: rgba(13, 27, 14, 0.9);
+  padding: 12px 20px;
+  border-radius: 12px;
+  border: 1px solid rgba(200, 168, 110, 0.6);
+}
+
+// Player info displays (positioned around table)
+.poker-player-info {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.7);
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: #f0e6d3;
+  font-size: 14px;
+  border: 1px solid rgba(200, 168, 110, 0.4);
+  z-index: 5;
+
+  &.active {
+    border-color: #ffd700;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+  }
+
+  &.folded {
+    opacity: 0.5;
+  }
+}
+
+// Community cards area (center)
+.poker-community-cards {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  gap: 10px;
+  z-index: 5;
+}
+
+// Pot display (center)
+.poker-pot {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #ffd700;
+  font-size: 18px;
+  font-weight: bold;
+  z-index: 5;
+}

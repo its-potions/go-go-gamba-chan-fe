@@ -1,188 +1,392 @@
-import type { Card, Deck, HandEvaluation } from './types'
-import { HandRank } from './types'
-import type { HoldemAction } from './types'
-import { dealCard } from './blackjack'
+// ── Texas Hold'em Poker Rules ──
+// WSOP-standard betting rules
 
-// ── Re-export deck utilities for consistent import ──
-export { createDeck, shuffle, dealCard } from './blackjack'
+import type { Card, Deck } from './types'
+import { createDeck, shuffle, dealCard } from './blackjack'
+import {
+  evaluateHand,
+  compareEvaluations,
+  handRankName,
+  type HandEvaluation,
+} from './poker-eval'
 
-/** Deal 2 hole cards per player from the deck */
-export function dealHoleCards(deck: Deck, count: number = 2): Card[] {
-  const cards: Card[] = []
-  for (let i = 0; i < count; i++) {
-    const card = dealCard(deck)
-    if (card) cards.push(card)
-  }
-  return cards
+// ── Types ──
+
+export interface PokerPlayer {
+  id: string
+  holeCards: Card[]
+  chips: number
+  currentBet: number      // Chips committed this betting round
+  totalBetThisRound: number
+  isFolded: boolean
+  isAllIn: boolean
+  hasActed: boolean      // Whether this player has made a voluntary decision this round
 }
 
-/** Deal N community cards from the deck */
-export function dealCommunity(deck: Deck, count: number): Card[] {
-  const cards: Card[] = []
-  for (let i = 0; i < count; i++) {
-    const card = dealCard(deck)
-    if (card) cards.push(card)
-  }
-  return cards
+export interface PokerGameState {
+  pot: number
+  currentBet: number      // Highest bet this round (what others must match)
+  deck: Deck
+  communityCards: Card[]
+  players: PokerPlayer[]
+  dealerIndex: number      // Index of dealer button
+  activePlayerIndex: number
+  round: BettingRound
+  smallBlind: number
+  bigBlind: number
+  // ── Betting round tracking ──
+  lastRaiser: number        // Index of last player who bet/raised
+  actedPlayers: number[]   // Track which players have voluntarily acted
 }
 
-/** Evaluate the best 5-card hand from 7 available cards (2 hole + 5 community) */
-export function evaluateHand(hole: Card[], community: Card[]): HandEvaluation {
-  const allCards = [...hole, ...community]
-  if (allCards.length < 5) {
-    const sorted = [...allCards].sort((a, b) => b.numericValue - a.numericValue)
-    return { rank: HandRank.HighCard, kickers: sorted.map(c => c.numericValue) }
+export type BettingRound = 'pre-flop' | 'flop' | 'turn' | 'river'
+export type HoldemAction = 'check' | 'call' | 'bet' | 'raise' | 'fold'
+
+// ── Initialize a New Poker Hand ──
+export function startNewHand(
+  players: PokerPlayer[],
+  deck: Deck,
+  dealerIndex: number,
+  smallBlind: number,
+  bigBlind: number,
+): PokerGameState {
+  const numPlayers = players.length
+
+  // Reset player states
+  for (const player of players) {
+    player.holeCards = []
+    player.currentBet = 0
+    player.totalBetThisRound = 0
+    player.isFolded = false
+    player.isAllIn = false
+    player.hasActed = false
   }
 
-  // Generate all C(7,5) = 21 combinations and pick the best
-  let best: HandEvaluation = { rank: HandRank.HighCard, kickers: [] }
+  // Post blinds
+  const smallBlindIndex = (dealerIndex + 1) % numPlayers
+  const bigBlindIndex = (dealerIndex + 2) % numPlayers
 
-  for (let i = 0; i < allCards.length; i++) {
-    for (let j = i + 1; j < allCards.length; j++) {
-      for (let k = j + 1; k < allCards.length; k++) {
-        for (let l = k + 1; l < allCards.length; l++) {
-          for (let m = l + 1; m < allCards.length; m++) {
-            const hand = [allCards[i], allCards[j], allCards[k], allCards[l], allCards[m]]
-            const evaluation = evaluate5(hand)
-            if (compareEvaluations(evaluation, best) > 0) {
-              best = evaluation
-            }
-          }
+  // Deduct blinds (these are MANDATORY, not "actions")
+  players[smallBlindIndex].chips -= smallBlind
+  players[smallBlindIndex].currentBet = smallBlind
+  players[smallBlindIndex].totalBetThisRound = smallBlind
+
+  players[bigBlindIndex].chips -= bigBlind
+  players[bigBlindIndex].currentBet = bigBlind
+  players[bigBlindIndex].totalBetThisRound = bigBlind
+
+  // Deal hole cards (2 per player)
+  for (let i = 0; i < 2; i++) {
+    for (const player of players) {
+      const card = dealCard(deck)
+      if (card) player.holeCards.push(card)
+    }
+  }
+
+  // Determine first player to act (UTG = player after big blind)
+  const firstToAct = (bigBlindIndex + 1) % numPlayers
+
+  return {
+    pot: smallBlind + bigBlind,
+    currentBet: bigBlind,
+    deck,
+    communityCards: [],
+    players,
+    dealerIndex,
+    activePlayerIndex: firstToAct,
+    round: 'pre-flop',
+    smallBlind,
+    bigBlind,
+    // IMPORTANT: Don't set lastRaiser yet - no one has "acted" (blinds are mandatory)
+    lastRaiser: -1,
+    actedPlayers: [],
+  }
+}
+
+// ── Get Valid Actions for a Player ──
+export function getValidActions(
+  playerIndex: number,
+  gameState: PokerGameState,
+): HoldemAction[] {
+  const player = gameState.players[playerIndex]
+  if (!player || player.isFolded) return []
+
+  const actions: HoldemAction[] = []
+
+  if (gameState.currentBet === player.currentBet) {
+    // No bet to match - can check or bet
+    actions.push('check')
+
+    // Can bet (open betting) if no bet yet this round
+    if (gameState.currentBet === 0) {
+      actions.push('bet')
+    }
+  } else {
+    // There's a bet to match - can call or fold
+    actions.push('call')
+    actions.push('fold')
+  }
+
+  // Can raise if there's already a bet (and player has chips)
+  if (gameState.currentBet > 0 && player.chips > gameState.currentBet - player.currentBet) {
+    actions.push('raise')
+  }
+
+  return actions
+}
+
+// ── Execute a Player Action ──
+export function executeAction(
+  action: HoldemAction,
+  playerIndex: number,
+  gameState: PokerGameState,
+): { gameState: PokerGameState; roundEnded: boolean; handEnded: boolean } {
+  const player = gameState.players[playerIndex]
+  if (!player || player.isFolded) {
+    return { gameState, roundEnded: false, handEnded: false }
+  }
+
+  const newState = { ...gameState }
+
+  // Mark this player as having acted voluntarily
+  if (!newState.actedPlayers.includes(playerIndex)) {
+    newState.actedPlayers.push(playerIndex)
+  }
+  player.hasActed = true
+
+  // Track if this action was a bet/raise (changes the lastRaiser)
+  let betOrRaiseMade = false
+
+  switch (action) {
+    case 'check': {
+      // Can only check if no bet to match
+      if (gameState.currentBet !== player.currentBet) {
+        console.warn(`[poker.ts] Invalid check by player ${playerIndex}`)
+        break
+      }
+      // Valid check - player chooses not to bet
+      break
+    }
+
+    case 'call': {
+      // Match the current bet
+      const callAmount = gameState.currentBet - player.currentBet
+      if (callAmount > 0 && player.chips >= callAmount) {
+        player.chips -= callAmount
+        player.currentBet += callAmount
+        player.totalBetThisRound += callAmount
+        newState.pot += callAmount
+      } else {
+        console.warn(`[poker.ts] Invalid call by player ${playerIndex}: callAmount=${callAmount}, chips=${player.chips}`)
+      }
+      break
+    }
+
+    case 'bet': {
+      // Open betting (only if no bet yet this round)
+      if (gameState.currentBet === 0) {
+        const betAmount = gameState.bigBlind
+        if (player.chips >= betAmount) {
+          player.chips -= betAmount
+          player.currentBet += betAmount
+          player.totalBetThisRound += betAmount
+          newState.pot += betAmount
+          newState.currentBet = player.currentBet
+          newState.lastRaiser = playerIndex
+          betOrRaiseMade = true
+          // Reset acted players - everyone must act on this bet
+          newState.actedPlayers = [playerIndex]
+        }
+      } else {
+        console.warn(`[poker.ts] Invalid bet by player ${playerIndex}: currentBet=${gameState.currentBet}`)
+      }
+      break
+    }
+
+    case 'raise': {
+      // Increase the current bet (WSOP standard: raise by at least big blind)
+      const minRaise = gameState.currentBet + gameState.bigBlind
+      const additional = minRaise - player.currentBet
+      if (additional > 0 && player.chips >= additional) {
+        player.chips -= additional
+        player.currentBet = minRaise
+        player.totalBetThisRound += additional
+        newState.pot += additional
+        newState.currentBet = minRaise
+        newState.lastRaiser = playerIndex
+        betOrRaiseMade = true
+        // Reset acted players - everyone must act on this raise
+        newState.actedPlayers = [playerIndex]
+      } else {
+        console.warn(`[poker.ts] Invalid raise by player ${playerIndex}: additional=${additional}, chips=${player.chips}`)
+      }
+      break
+    }
+
+    case 'fold': {
+      player.isFolded = true
+      break
+    }
+  }
+
+  // Check if hand is over (only 1 player left)
+  const activePlayers = newState.players.filter(p => !p.isFolded)
+  if (activePlayers.length <= 1) {
+    return { gameState: newState, roundEnded: true, handEnded: true }
+  }
+
+  // Move to next player
+  newState.activePlayerIndex = getNextActivePlayer(newState)
+
+  // ── Check if betting round is over ──
+  // Round ends when:
+  // 1. A bet/raise was made, and action returns to the last raiser, AND that player has already acted
+  // 2. No bet/raise was made (everyone checked), and all players have acted
+
+  let roundEnded = false
+
+  if (betOrRaiseMade) {
+    // If this player just bet/raised, the round continues until it returns to them
+    // Don't end the round yet - wait for action to return to lastRaiser
+  } else {
+    // No bet/raise was made in this action
+    // Check if all active players have acted
+    const allActed = newState.actedPlayers.length >= getActivePlayerCount(newState.players)
+
+    if (allActed) {
+      if (newState.currentBet === 0) {
+        // Everyone checked - round ends
+        roundEnded = true
+      } else {
+        // Check if everyone matched the current bet
+        const allMatched = newState.players
+          .filter(p => !p.isFolded)
+          .every(p => p.currentBet === newState.currentBet)
+        if (allMatched) {
+          roundEnded = true
         }
       }
     }
   }
 
-  return best
-}
-
-/** Evaluate a single 5-card hand */
-function evaluate5(cards: Card[]): HandEvaluation {
-  const values = cards.map(c => c.numericValue).sort((a, b) => b - a)
-  const suits = cards.map(c => c.suit)
-
-  const isFlush = suits.every(s => s === suits[0])
-  const isStraight = checkStraight(values)
-  const counts = getRankCounts(values)
-
-  if (isFlush && isStraight && values[0] === 14 && values[4] === 10) {
-    return { rank: HandRank.RoyalFlush, kickers: values }
-  }
-  if (isFlush && isStraight) {
-    return { rank: HandRank.StraightFlush, kickers: values }
-  }
-  if (counts[0].count === 4) {
-    return { rank: HandRank.FourOfAKind, kickers: [counts[0].value, counts[1].value] }
-  }
-  if (counts[0].count === 3 && counts.length >= 2 && counts[1].count === 2) {
-    return { rank: HandRank.FullHouse, kickers: [counts[0].value, counts[1].value] }
-  }
-  if (isFlush) {
-    return { rank: HandRank.Flush, kickers: values }
-  }
-  if (isStraight) {
-    return { rank: HandRank.Straight, kickers: values }
-  }
-  if (counts[0].count === 3) {
-    const kickers = [counts[0].value, ...counts.slice(1).map(c => c.value)]
-    return { rank: HandRank.ThreeOfAKind, kickers }
-  }
-  if (counts[0].count === 2 && counts.length >= 2 && counts[1].count === 2) {
-    const kickers = [counts[0].value, counts[1].value, counts[2]?.value ?? 0]
-    return { rank: HandRank.TwoPair, kickers }
-  }
-  if (counts[0].count === 2) {
-    const kickers = [counts[0].value, ...counts.slice(1).map(c => c.value)]
-    return { rank: HandRank.Pair, kickers }
-  }
-  return { rank: HandRank.HighCard, kickers: values }
-}
-
-/** Check if values form a straight */
-function checkStraight(values: number[]): boolean {
-  for (let i = 1; i < values.length; i++) {
-    if (values[i] !== values[i - 1] - 1) {
-      // Wheel check: A-2-3-4-5
-      return values[0] === 14 && values[1] === 5 && values[2] === 4 && values[3] === 3 && values[4] === 2
+  // Additional check: if action returns to the last raiser and everyone has matched, round ends
+  if (!roundEnded && newState.lastRaiser >= 0 && newState.activePlayerIndex === newState.lastRaiser) {
+    const allMatched = newState.players
+      .filter(p => !p.isFolded)
+      .every(p => p.currentBet === newState.currentBet)
+    if (allMatched) {
+      roundEnded = true
     }
   }
-  return true
+
+  return { gameState: newState, roundEnded, handEnded: false }
 }
 
-/** Get rank counts sorted by count desc, then value desc */
-function getRankCounts(values: number[]): { value: number; count: number }[] {
-  const freq: Record<number, number> = {}
-  for (const v of values) {
-    freq[v] = (freq[v] ?? 0) + 1
+// ── Get Next Active Player ──
+function getNextActivePlayer(gameState: PokerGameState): number {
+  const { players, activePlayerIndex } = gameState
+  let nextIndex = (activePlayerIndex + 1) % players.length
+  let attempts = 0
+
+  while (players[nextIndex].isFolded && attempts < players.length) {
+    nextIndex = (nextIndex + 1) % players.length
+    attempts++
   }
-  return Object.entries(freq)
-    .map(([value, count]) => ({ value: Number(value), count }))
-    .sort((a, b) => b.count - a.count || b.value - a.value)
+
+  return nextIndex
 }
 
-/** Compare two hand evaluations. Returns >0 if a wins, <0 if b wins, 0 if tie */
-function compareEvaluations(a: HandEvaluation, b: HandEvaluation): number {
-  if (a.rank !== b.rank) return a.rank - b.rank
-  for (let i = 0; i < Math.min(a.kickers.length, b.kickers.length); i++) {
-    if (a.kickers[i] !== b.kickers[i]) return a.kickers[i] - b.kickers[i]
-  }
-  return 0
+// ── Count Active Players ──
+function getActivePlayerCount(players: PokerPlayer[]): number {
+  return players.filter(p => !p.isFolded).length
 }
 
-/** Compare two hands, returns >0 if hand1 wins */
-export function compareHands(
-  hole1: Card[], community1: Card[],
-  hole2: Card[], community2: Card[],
-): number {
-  return compareEvaluations(evaluateHand(hole1, community1), evaluateHand(hole2, community2))
+// ── Advance to Next Betting Round ──
+export function advanceRound(gameState: PokerGameState): PokerGameState {
+  const newState = { ...gameState }
+
+  // Reset betting for new round
+  newState.currentBet = 0
+  newState.lastRaiser = -1
+  newState.actedPlayers = []
+
+  // Reset player bets for new round
+  for (const player of newState.players) {
+    if (!player.isFolded) {
+      player.currentBet = 0
+      player.hasActed = false
+    }
+  }
+
+  // Determine first player to act (small blind position, or next active after dealer)
+  const firstToAct = getFirstToAct(newState)
+  newState.activePlayerIndex = firstToAct
+  newState.lastRaiser = firstToAct // If everyone checks, round ends when it returns here
+
+  return newState
 }
 
-/** Get a human-readable name for a HandEvaluation */
-export function handRankName(evaluation: HandEvaluation): string {
-  const names: Record<HandRank, string> = {
-    [HandRank.HighCard]: 'High Card',
-    [HandRank.Pair]: 'Pair',
-    [HandRank.TwoPair]: 'Two Pair',
-    [HandRank.ThreeOfAKind]: 'Three of a Kind',
-    [HandRank.Straight]: 'Straight',
-    [HandRank.Flush]: 'Flush',
-    [HandRank.FullHouse]: 'Full House',
-    [HandRank.FourOfAKind]: 'Four of a Kind',
-    [HandRank.StraightFlush]: 'Straight Flush',
-    [HandRank.RoyalFlush]: 'Royal Flush',
+// ── Get First Player to Act in Post-Flop Rounds ──
+function getFirstToAct(gameState: PokerGameState): number {
+  const { players, dealerIndex } = gameState
+  // Start with player after dealer
+  let index = (dealerIndex + 1) % players.length
+  let attempts = 0
+
+  while (players[index].isFolded && attempts < players.length) {
+    index = (index + 1) % players.length
+    attempts++
   }
-  return names[evaluation.rank]
+
+  return index
 }
 
-// ── Betting Round States ──
-export type BettingRound = 'pre-flop' | 'flop' | 'turn' | 'river' | 'showdown'
+// ── Winner Determination ──
+export function determinePokerWinner(
+  players: PokerPlayer[],
+  communityCards: Card[],
+): { winner: PokerPlayer; handRank: string; evaluation: HandEvaluation }[] {
+  const activePlayers = players.filter(p => !p.isFolded)
 
-/** Simple AI decision for Texas Hold'em */
-export function aiDecision(
-  hole: Card[],
-  community: Card[],
-  _pot: number,
-  _aiStack: number,
-  currentBet: number,
-): HoldemAction {
-  const handEval = evaluateHand(hole, community)
-  const handStrength = handEval.rank
-
-  // Strong hands (pair or better) — bet/raise
-  if (handStrength >= HandRank.Pair) {
-    return 'raise'
+  // If only one player remains, they win
+  if (activePlayers.length === 1) {
+    const winner = activePlayers[0]
+    return [{
+      winner,
+      handRank: 'Fold',
+      evaluation: { rank: 0, kickers: [] },
+    }]
   }
 
-  // Marginal hands (high cards) — call or check
-  const highestKicker = handEval.kickers[0] ?? 0
-  if (highestKicker >= 12) {
-    return currentBet === 0 ? 'bet' : 'call'
+  // Evaluate all active players' hands
+  const evaluations = activePlayers.map(player => ({
+    player,
+    evaluation: evaluateHand(player.holeCards, communityCards),
+  }))
+
+  // Find the best evaluation
+  let bestEvaluation = evaluations[0].evaluation
+  for (const { evaluation } of evaluations) {
+    if (compareEvaluations(evaluation, bestEvaluation) > 0) {
+      bestEvaluation = evaluation
+    }
   }
 
-  // Weak hands
-  if (currentBet === 0) {
-    return 'check'
-  }
+  // Get all players with the best evaluation (can be multiple in case of tie)
+  const winners = evaluations.filter(
+    ({ evaluation }) => compareEvaluations(evaluation, bestEvaluation) === 0
+  )
 
-  return 'fold'
+  return winners.map(({ player, evaluation }) => ({
+    winner: player,
+    handRank: handRankName(evaluation),
+    evaluation,
+  }))
 }
+
+// ── Re-export Evaluation Functions ──
+export {
+  evaluateHand,
+  compareEvaluations,
+  handRankName,
+} from './poker-eval'
